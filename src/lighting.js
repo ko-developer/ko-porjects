@@ -81,7 +81,10 @@ function fxRepairNodes() {
 }
 function fxNodes() { return (P.nodes || []).filter(n => n.kind === 'point' && n.ptype === 'light' && !n.hidden); }
 /* הוספת גוף לתכנית + שורה בהצעה (גופים מאותו דגם חולקים שורה אחת, הכמות עולה) */
+/* פעולת תאורה תמיד נרשמת בשכבת התאורה — ההצעה, האזורים והמוקדים שלה נפרדים מהסאונד (layerApply ב-app.js) */
+function fxLayer() { if (P.layer !== 'light' && P.layer !== 'all' && typeof layerApply === 'function') layerApply('light'); }
 function fxAddNode(sku, pos, opts) {
+  fxLayer();
   const f = fxOf(sku); opts = opts || {};
   const c = pos || (typeof viewCenterPt === 'function' ? viewCenterPt() : { x: 1100, y: 700 });
   let it = f ? impItems.find(x => x.key === f.sku && x.dest === 'point') : null;
@@ -407,7 +410,7 @@ function fxTrussPartsDlg(i) {
     B.querySelectorAll('tr[data-k]').forEach(tr => { const r = rows[+tr.dataset.k]; const sel = tr.querySelector('[data-sel]'); if (r.sku) sel.value = r.sku; sel.onchange = upd; tr.querySelector('[data-q]').oninput = upd; tr.querySelector('[data-on]').onchange = upd;
       tr.querySelector('[data-pick]').onclick = () => fxPicker({ kind: 'truss', onPick: f => { if (!f) return; if (![...sel.options].some(o => o.value === f.sku)) { const o = document.createElement('option'); o.value = f.sku; o.textContent = f.name.slice(0, 60) + ' · ₪' + Math.round(fxPrice(f)).toLocaleString(); sel.appendChild(o); } sel.value = f.sku; upd(); } }); });
     B.querySelector('[data-x]').onclick = B.querySelector('[data-x2]').onclick = () => ov.remove();
-    B.querySelector('[data-add]').onclick = () => { upd(); let n = 0; rows.forEach(r => { if (r.on === false || !r.sku || !r.qty) return; const f = fxOf(r.sku); let it = impItems.find(x => x.key === r.sku && x.src === 'טראס'); if (!it) { it = { on: true, qty: 0, name: f.name, key: f.sku, src: 'טראס', dest: 'acc', cat: 'lighting', u: 1, iid: uid('i') }; if (typeof autoPrice === 'function') autoPrice(it); impItems.push(it); } it.qty = (+it.qty || 0) + r.qty; n++; }); ov.remove(); save(); render(); uiToast('➕ ' + n + ' שורות טראס נוספו להצעה'); };
+    B.querySelector('[data-add]').onclick = () => { fxLayer(); upd(); let n = 0; rows.forEach(r => { if (r.on === false || !r.sku || !r.qty) return; const f = fxOf(r.sku); let it = impItems.find(x => x.key === r.sku && x.src === 'טראס'); if (!it) { it = { on: true, qty: 0, name: f.name, key: f.sku, src: 'טראס', dest: 'acc', cat: 'lighting', u: 1, iid: uid('i') }; if (typeof autoPrice === 'function') autoPrice(it); impItems.push(it); } it.qty = (+it.qty || 0) + r.qty; n++; }); ov.remove(); save(); render(); uiToast('➕ ' + n + ' שורות טראס נוספו להצעה'); };
   };
   paint();
   ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
@@ -508,6 +511,7 @@ function fxInventoryDlg(d, front) {
 }
 /* שורות בהצעה מהספירה: טראסים תמיד; פנסים — רק כש"רק להצעה" (בהצבה הפנסים נכנסים דרך fxAddNode) */
 function fxInventoryToOffer(ok, placing) {
+  fxLayer();
   const add = (sku, qty, name, placed) => { if (!sku || !qty) return; const f = fxOf(sku); let it = impItems.find(x => x.key === sku && x.dest === 'point'); if (!it) { it = { on: true, qty: 0, name: f ? f.name : name, key: sku, src: 'תכנית תאורה', dest: 'point', cat: 'lighting', u: 1, iid: uid('i'), placed: 0 }; if (typeof autoPrice === 'function') autoPrice(it); impItems.push(it); } it.qty = (+it.qty || 0) + qty; if (placed) it.placed = (it.placed || 0) + qty; };
   if (!placing) for (const g of ok.groups) add(g.sku, g.qty, g.k, false);
   for (const t of ok.trusses) { add(t.sku, t.qty, t.name, false); P.lightPos = P.lightPos || []; if (t.name && !P.lightPos.some(p => p.name === t.name)) P.lightPos.push({ name: t.name, shape: t.shape === 'circle' ? 'circle' : 'bar', size: t.diameter_m || t.length_m || undefined }); }
@@ -913,7 +917,7 @@ async function fxDetCommit(d, front) {
   const floorY = front && d.floor_y != null ? T + (+d.floor_y) * H : null;
   const hgtOf = fx => { const pos = positions.find(p => p.name && fx.pos && p.name.toLowerCase() === String(fx.pos).toLowerCase()); if (pos && pos.height_m != null) return +pos.height_m; if (floorY != null && P.scale) return +Math.max(0, (floorY - (T + (+fx.y || 0) * H)) * P.scale).toFixed(1); return undefined; };
   for (const p of P.lightPos) if (isFinite(p.x1) && isFinite(p.x2)) P.sketch.walls.push([{ x: p.x1, y: p.y1 }, { x: p.x2, y: p.y2 }]);
-  P.disc = 'light'; P.layer = 'light';
+  fxLayer();
   const made = [];
   fixtures.forEach((fx, i) => { const f = matchOf[keyOf(fx)]; const n = fxAddNode(f ? f.sku : null, { x: L + (+fx.x || 0) * W, y: T + (+fx.y || 0) * H }, { name: f ? f.name : (fx.model || 'גוף תאורה'), sub: fx.label ? '#' + fx.label : '', pos: fx.pos || '', type: fx.type, model: fx.model || '', hgt: front ? hgtOf(fx) : undefined }); if (front) n.fx.view = 'front'; made.push({ n, fx, f }); });
   save(); render();
@@ -926,7 +930,7 @@ async function fxDetCommit(d, front) {
     ${bad.length ? '<div style="font-size:12px"><b style="color:#a32222">✗ בלי התאמה בקטלוג — בחר דגם לכל אחד:</b>' + bad.map(g => `<div style="display:flex;gap:6px;align-items:center;margin:3px 0"><span style="flex:1">${g.n}× ${esc(g.k || 'ללא כיתוב')}</span><button data-fix="${esc(g.ids.join(','))}">🔍 בחר דגם</button></div>`).join('') + '</div>' : ''}
     <button data-x style="width:100%;margin-top:10px">סגור</button>`);
   ov.querySelector('[data-x]').onclick = () => ov.remove();
-  ov.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { const ids = b.dataset.fix.split(','); fxPicker({ onPick: f => { if (!f) return;
+  ov.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { const ids = b.dataset.fix.split(','); fxPicker({ onPick: f => { if (!f) return; fxLayer();
     let it = impItems.find(x => x.key === f.sku && x.dest === 'point'); if (!it) { it = { on: true, qty: 0, name: f.name, key: f.sku, src: 'תאורה', dest: 'point', cat: 'lighting', u: 1, iid: uid('i'), placed: 0 }; if (typeof autoPrice === 'function') autoPrice(it); impItems.push(it); }
     ids.forEach(id => { const n = byId(id); if (!n) return; it.qty = (+it.qty || 0) + 1; it.placed = (it.placed || 0) + 1; n.srcIid = it.iid; n.fx = { ...(n.fx || {}), sku: f.sku, ch: f.spec && f.spec.dmx && f.spec.dmx.length ? f.spec.dmx[0] : 0, type: f.kind }; n.name = f.name.slice(0, 60); });
     b.parentElement.innerHTML = `<span style="flex:1;color:#0a7a4b">✓ ${ids.length}× ${esc(f.name.slice(0, 50))}</span>`; save(); render(); } }); });

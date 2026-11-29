@@ -383,7 +383,7 @@ const HIST = { past: [], future: [], busy: false, t: null };
 const HIST_MAX = 60;
 /* הצילום כולל גם את הפרויקט והתכנית (גיליון) שבהם נעשה השינוי — ביטול אחרי מעבר תכנית/פרויקט חוזר לשם, ולא כותב את המוקדים על תכנית אחרת —
    ואת שכבת התאורה: סימוני זיהוי, שרטוט (טראסים), עמדות תלייה, הספירה האחרונה */
-function snapProject() { return JSON.stringify({ pid: P.id, sheet: P.curSheet, nodes: P.nodes, cables: P.cables, zones: P.zones, imp: typeof impItems !== 'undefined' ? impItems : [], fxDet: P.fxDet || null, sketch: P.sketch || null, lightPos: P.lightPos || null, fxInventory: P.fxInventory || null, fxDefDepth: P.fxDefDepth }); }
+function snapProject() { return JSON.stringify({ pid: P.id, sheet: P.curSheet, layer: P.layer || 'audio', nodes: P.nodes, cables: P.cables, zones: P.zones, imp: typeof impItems !== 'undefined' ? impItems : [], fxDet: P.fxDet || null, sketch: P.sketch || null, lightPos: P.lightPos || null, fxInventory: P.fxInventory || null, fxDefDepth: P.fxDefDepth }); }
 function pushHistory() {
   if (HIST.busy) return;
   clearTimeout(HIST.t);
@@ -400,6 +400,7 @@ function applySnap(s) {
   const d = JSON.parse(s);
   if (d.pid && d.pid !== P.id) { const pr = store.projects.find(p => p.id === d.pid); if (!pr) return; P = pr; sheetsInit(P); }
   if (d.sheet && P.sheets && P.sheets.some(sh => sh.id === d.sheet) && P.curSheet !== d.sheet) { P.curSheet = d.sheet; window.__alignDrag = null; window.__bgFit = null; }
+  if (d.layer && d.layer !== (P.layer || 'audio')) { if (typeof impStore === 'function') impStore(); P.layer = d.layer; }   /* ההצעה והאזורים שבצילום שייכים לשכבה שבה צולם */
   P.nodes = d.nodes; P.cables = d.cables; P.zones = d.zones;
   if ('fxDet' in d) P.fxDet = d.fxDet || undefined; if ('sketch' in d) P.sketch = d.sketch || undefined; if ('lightPos' in d) P.lightPos = d.lightPos || undefined; if ('fxInventory' in d) P.fxInventory = d.fxInventory || undefined; if ('fxDefDepth' in d) P.fxDefDepth = d.fxDefDepth;
   window.__fxDetAdd = null; window.__pick2 = null; document.body.style.cursor = '';
@@ -468,8 +469,9 @@ function verSnapshot(force) {
     if (!force && last && (sameShape || now - last.t < VER_MIN_GAP)) return;
     /* התמונה עצמה (base64) לא משוכפלת — גרסה שומרת רק את התוכן שמשתנה */
     /* גם מפות התמונות של הגיליונות (bgs/bgPdfs), הצילום המוקטן ותמונת דוח הסאונד — גרסה עם 5MB תמונות × 30 גרסאות הפילה את השרת בענן */
+    if (typeof impStore === 'function') impStore();
     const { vers, bg, bgPdf, bgs, bgPdfs, thumb, sndImg, impSaved, ...rest } = P;
-    const snap = JSON.parse(JSON.stringify({ ...rest, impSaved: (typeof impItems !== 'undefined' ? impItems : []) }));
+    const snap = JSON.parse(JSON.stringify({ ...rest, impSaved: impSaved || (typeof impItems !== 'undefined' ? impItems : []) }));
     P.vers.push({ t: now, stat, d: snap });
     while (P.vers.length > VER_MAX) P.vers.shift();
   } catch (e) {}
@@ -511,7 +513,7 @@ async function verRestore(idx) {
   Object.keys(P).forEach(k => { if (!(k in keep)) delete P[k]; });
   Object.assign(P, d, keep);
   if (typeof sheetsInit === 'function') sheetsInit(P);
-  if (typeof impItems !== 'undefined') { impItems.length = 0; impItems.push(...(d.impSaved || [])); }
+  if (typeof impItems !== 'undefined') impItems = impLoad();
   document.querySelectorAll('.uiDlgOv').forEach(x => x.remove());
   render(); save();
   uiToast('↩ שוחזרה הגרסה מ' + verTime(v.t) + ' — המצב הקודם נשמר בהיסטוריה');
@@ -548,10 +550,15 @@ function sheetsInit(pr) {
   proxyBind(pr);
   return pr;
 }
+function zonesKeyOf(pr) { const L = pr && pr.layer; return L === 'light' ? 'zonesLight' : L === 'video' ? 'zonesVideo' : 'zones'; }
 function sheetsBind(pr) {
   const def = (obj, name, get, set) => Object.defineProperty(obj, name, { configurable: true, enumerable: false, get, set });
   for (const f of [...SHEET_FIELDS, ...SHEET_ARRAYS]) {
     if (Object.prototype.hasOwnProperty.call(pr, f)) { const v0 = pr[f]; delete pr[f]; const sh0 = curSheet(pr); if (sh0 && v0 !== undefined && sh0[f] === undefined) sh0[f] = v0; }   /* שדה שנוסף לגיליון אחרי המעבר — הערך עובר לגיליון */
+    /* אזורים — נפרדים לכל תחום (אורי, 29.11.2026: "כשאני בוחר שכבה של תאורה אין לי מה לראות שכבות של סאונד"):
+       sh.zones = אזורי הסאונד (כמו תמיד, וגם בשכבת "הכל"), sh.zonesLight / sh.zonesVideo = אזורי התאורה / הווידאו */
+    if (f === 'zones') { def(pr, f, () => { const sh = curSheet(pr); if (!sh) return undefined; const k = zonesKeyOf(pr); return sh[k] || (sh[k] = []); },
+      v => { const sh = curSheet(pr); if (!sh) return; sh[zonesKeyOf(pr)] = v || []; }); continue; }
     def(pr, f, () => { const sh = curSheet(pr); return sh ? sh[f] : undefined; },
       v => { const sh = curSheet(pr); if (!sh) return; if (v === undefined) delete sh[f]; else sh[f] = v; });
   }
@@ -3215,7 +3222,8 @@ function renderHeader() {
   $('#viewMenu').innerHTML = viewMenuHTML();
   const auto = P.autoIds && P.autoIds.length;
   $('#actBtn').classList.toggle('on', P.route === 'ortho' || !!auto);
-  $('#actionsMenu').innerHTML = `
+  { const am = document.getElementById('addMenu'); if (am && typeof addMenuHTML === 'function') am.innerHTML = addMenuHTML(); const wb = document.getElementById('wizBtn'); if (wb && typeof discWizBtn === 'function') discWizBtn(wb); }
+  if (typeof actionsMenuHTML === 'function' && discCur() !== 'audio') $('#actionsMenu').innerHTML = actionsMenuHTML(); else $('#actionsMenu').innerHTML = `
     <button onclick="openOutWire()">🔌 טבלת החיווט — יציאות (רמקולים ↔ מגברים)</button>
     <button onclick="openInWire()">🎧 טבלת החיווט — כניסות (מקורות ↔ פרוססור)</button>
     <button onclick="designBrief()">🎯 תכנן לי מערכת לחלל זה</button>
@@ -3329,8 +3337,9 @@ const CAB_GROUP = { multi: 'audio', xlr: 'audio', aes: 'audio', nl4: 'audio', dm
    ארון / פאנל / הכנת חשמל / תשתית — משותפים לכל השכבות. P.layer = השכבה הפעילה ('audio' | 'light' | 'video' | 'all') */
 var LAYERS = [['audio', '🔊 סאונד'], ['light', '💡 תאורה'], ['video', '📺 וידאו'], ['all', '🧩 הכל']];
 function nodeLayer(n) {
-  if (!n || n.kind !== 'point') return 'all';
-  if (n.layer) return n.layer;
+  if (!n) return 'all';
+  if (n.layer) return n.layer;   /* ארון / פאנל / הכנת חשמל שייכים לתחום שבו נוצרו (layerTagNodes); 'all' = משותף */
+  if (n.kind !== 'point') return 'all';
   const pt = n.ptype || '';
   if (pt === 'light') return 'light';
   if (pt === 'screen' || pt === 'camera') return 'video';
@@ -3342,7 +3351,50 @@ function nodeLayer(n) {
 function layerHas(n) { const L = P.layer || 'audio'; if (L === 'all') return true; const nl = nodeLayer(n); return nl === 'all' || nl === L; }
 function cableLayer(c) { const g = cabGroup(c); return g === 'light' ? 'light' : g === 'video' ? 'video' : g === 'audio' ? 'audio' : 'all'; }
 function layerHasCable(c) { const L = P.layer || 'audio'; if (L === 'all') return true; const cl = cableLayer(c); if (cl === 'all') { const a = byId(c.from), b = byId(c.to); return layerHas(a || {}) && layerHas(b || {}); } return cl === L; }
-function setLayer(l) { P.layer = l; if (l === 'light') P.disc = 'light'; else if (l === 'audio') P.disc = 'audio'; if (sel && byId(sel) && !layerHas(byId(sel))) sel = null; if (selCable && cById(selCable) && !layerHasCable(cById(selCable))) selCable = null; save(); render(); }
+/* ===== תחום = סביבת עבודה נפרדת (אורי, 29.11.2026: "זה צריך לבנות הצעה נפרדת עם תכניות נפרדות להכל, וגם הכלים והאשף של התאורה שונים מהסאונד") =====
+   לכל תחום (סאונד / תאורה / וידאו): המוקדים והכבלים שלו, האזורים שלו (zonesKeyOf), שורות ההצעה שלו (it.disc — impLoad/impStore),
+   הארונות והפאנלים שלו (n.layer), תפריטי ➕ הוסף / ⚡ פעולות והאשף שלו (src/disc.js), והדוח שלו (exportPDF). "הכל" = תצוגה משולבת. */
+var DISC_LBL = { audio: '🔊 סאונד', light: '💡 תאורה', video: '📺 וידאו', all: '🧩 הכל' };
+var DISC_NAME = { audio: 'סאונד', light: 'תאורה', video: 'וידאו', all: 'הכל' };
+function discCur() { const L = P.layer || 'audio'; return L === 'light' || L === 'video' ? L : 'audio'; }
+/* החלפת השכבה בלי רינדור: ההצעה של התחום הקודם נשמרת, ושל החדש נטענת. כל שינוי של P.layer עובר כאן */
+function layerApply(l) {
+  if (!LAYERS.some(x => x[0] === l)) l = 'audio';
+  if ((P.layer || 'audio') === l) { P.layer = l; return; }
+  if (typeof impStore === 'function') impStore();
+  P.layer = l; if (l === 'light') P.disc = 'light'; else if (l === 'audio') P.disc = 'audio';
+  if (typeof impLoad === 'function' && typeof impItems !== 'undefined') impItems = impLoad();
+  selZone = null; zoneMode = null; if (typeof ZMSEL !== 'undefined' && ZMSEL) ZMSEL.length = 0;
+}
+function setLayer(l) {
+  layerApply(l);
+  if (sel && byId(sel) && !layerHas(byId(sel))) sel = null; if (selCable && cById(selCable) && !layerHasCable(cById(selCable))) selCable = null;
+  /* אשף של תחום אחר נסגר — לכל תחום האשף שלו */
+  if (document.getElementById('wiz') && discCur() !== 'audio' && typeof wizClose === 'function') wizClose();
+  if (document.getElementById('dwiz') && typeof dwizClose === 'function' && window.DWIZ && window.DWIZ.disc !== P.layer) dwizClose();
+  save(); render();
+}
+/* ארון / פאנל / הכנת חשמל בלי תיוג: בפעם הראשונה (תכנית ותיקה) — לפי מה שמחובר אליהם ומה שבתוכם; אחר כך כל מוקד חדש שייך לשכבה שבה נוצר */
+function layerGuessNode(n, sh) {
+  const set = new Set();
+  (n.units || []).forEach(u => { const t = u.name || ''; /* סאונד נבדק קודם: "פרוססור אודיו DMX208L" הוא שם דגם, לא DMX */
+    if (/מגבר|פרוססור|אודיו|audio|\bamp|DSP|מיקסר|mixer|נגן|player|DYNAMIQ|\bDNA\b|\bDPA\b|כרטיס קול/i.test(t)) set.add('audio'); else if (/\bDMX\b|דימר|dimmer|תאורה|art-?net|sACN/i.test(t)) set.add('light'); else if (/וידאו|video|HDMI|\bSDI\b|מטריצת תמונה|סקיילר|scaler/i.test(t)) set.add('video'); });
+  (sh.cables || []).forEach(c => { if (c.from !== n.id && c.to !== n.id) return; const cl = cableLayer(c); if (cl !== 'all') { set.add(cl); return; }
+    const o = (sh.nodes || []).find(x => x.id === (c.from === n.id ? c.to : c.from)); if (o && o.kind === 'point') { const ol = nodeLayer(o); if (ol !== 'all') set.add(ol); } });
+  if (set.size === 1) return [...set][0];
+  if (set.size > 1) return 'all';
+  const cnt = { audio: 0, light: 0, video: 0 }; (sh.nodes || []).forEach(x => { if (x.kind === 'point') { const l = nodeLayer(x); if (cnt[l] != null) cnt[l]++; } });
+  return !cnt.audio && cnt.light && cnt.light >= cnt.video ? 'light' : !cnt.audio && cnt.video ? 'video' : 'audio';
+}
+function layerTagNodes() {
+  const sh = typeof curSheet === 'function' ? curSheet(P) : null; if (!sh) return 0;
+  const un = (sh.nodes || []).filter(n => n && n.kind !== 'point' && !n.layer); if (!un.length) { sh._lyr = 1; return 0; }
+  if (!sh._lyr) { const g = un.map(n => [n, layerGuessNode(n, sh)]); g.forEach(([n, l]) => { n.layer = l; }); sh._lyr = 1; }
+  else { const L = P.layer || 'audio'; un.forEach(n => { n.layer = L; }); }
+  return un.length;
+}
+function nodeSetLayer(id, l) { const n = byId(id); if (!n) return; pushHistory(); n.layer = l; if (!layerHas(n)) { sel = null; uiToast('המוקד עבר לשכבת ' + (DISC_NAME[l] || l) + ' — הוא מוצג שם ובשכבת "הכל"', 5000); } save(); render(); }
+window.nodeSetLayer = nodeSetLayer; window.layerApply = layerApply;
 /* פנלים חכמים / קיפדים שנכנסו לארון — יוצאים ממנו ונעשים מוקד על התכנית ליד הארון (כמו עמדת DJ); הכבלים שלהם עוברים למוקד החדש */
 function keypadRepairRacks() {
   let n = 0;
@@ -3367,6 +3419,7 @@ function keypadRepairRacks() {
 function layerBarHTML() {
   if (typeof fxRepairNodes === 'function') { try { fxRepairNodes(); } catch (e) { console.warn(e); } }
   try { keypadRepairRacks(); } catch (e) { console.warn(e); }   /* בכל רינדור (זול; שומר רק כשתיקן) — גם אחרי שה-store מגיע מהשרת ומחליף את הנתונים */
+  try { layerTagNodes(); } catch (e) { console.warn(e); }
   const L = P.layer || 'audio', cnt = { audio: 0, light: 0, video: 0 };
   (P.nodes || []).forEach(n => { if (n.hidden) return; const l = nodeLayer(n); if (cnt[l] != null) cnt[l]++; });
   return (L === 'light' && P.bg && typeof fxReadPlot === 'function' ? `<button onclick="fxReadPlot()" style="padding:4px 9px;border-radius:7px;font-size:12px;border:1px solid #534ab7;background:#534ab7;color:#fff;font-weight:700" title="סריקת התכנית: פנסים, טראסים, מסכים — סימון על התכנית ואז שיוך">🔎 סרוק</button>` : '') + LAYERS.map(([k, lbl]) => `<button onclick="setLayer('${k}')" style="padding:4px 9px;border-radius:7px;font-size:12px;border:1px solid ${L === k ? '#ffb347' : '#3a4152'};background:${L === k ? '#ffb347' : '#2a303d'};color:${L === k ? '#1a1e28' : '#dfe3ea'};font-weight:${L === k ? 800 : 500}" title="${k === 'all' ? 'כל השכבות יחד' : 'שכבת ' + lbl.slice(2) + ' — רק המוקדים והכבלים שלה'}">${lbl}${cnt[k] ? ' <span style="opacity:.8;font-size:10.5px">' + cnt[k] + '</span>' : ''}</button>`).join('');
@@ -6625,11 +6678,12 @@ function connFor(type) {
   return { nl4: 'speakon', multi: 'xlrm', xlr: 'xlrm', aes: 'xlrm', cat: 'rj45', sdi: 'bnc', dmx: 'xlrm', pwr: 'pwr', fiber: 'fiber' }[type] || 'xlrf';
 }
 function cableForm(c) {
-  const opts = v => P.nodes.map(n => `<option value="${n.id}" ${v === n.id ? 'selected' : ''}>${esc(n.name)}</option>`).join('');
+  const opts = v => P.nodes.filter(n => n.id === v || layerHas(n)).map(n => `<option value="${n.id}" ${v === n.id ? 'selected' : ''}>${esc(n.name)}</option>`).join('');   /* רק המוקדים של השכבה */
   const cnid = 'cn' + Math.random().toString(36).slice(2);
-  const curConn = c?.conn || connFor(c?.type || 'multi');
+  const defT = c ? c.type : ({ light: 'dmx', video: 'hdmi' }[P.layer] || '');   /* כבל חדש: DMX בתאורה, HDMI בווידאו */
+  const curConn = c?.conn || connFor(c?.type || defT || 'multi');
   const copts = Object.entries(CONNS).filter(([k]) => k !== 'empty').map(([k, v]) => `<option value="${k}" ${curConn === k ? 'selected' : ''}>${v.n}</option>`).join('');
-  const topts = Object.entries(CTYPES).map(([k, v]) => `<option value="${k}" ${c && c.type === k ? 'selected' : ''}>${v.n}</option>`).join('');
+  const topts = Object.entries(CTYPES).map(([k, v]) => `<option value="${k}" ${(c ? c.type : defT) === k ? 'selected' : ''}>${v.n}</option>`).join('');
   const f0 = c?.from ?? P.nodes[0]?.id, t0 = c?.to ?? P.nodes[0]?.id;
   const fid = 'fu' + Math.random().toString(36).slice(2), tid = 'tu' + Math.random().toString(36).slice(2);
   return `
@@ -10518,7 +10572,7 @@ function dispEff(n) { const h = n.disp ?? guessDisp(n.name); if (!spkFlat(n)) re
 function renderCoverage() {
   const svg = $('#coverage'), bar = $('#covbar');
   if (!svg) return;
-  if (!P.showCoverage) { svg.innerHTML = ''; if (bar) bar.style.display = 'none'; return; }
+  if (!P.showCoverage || discCur() !== 'audio') { svg.innerHTML = ''; if (bar) bar.style.display = 'none'; return; }   /* כיסוי SPL — רק בסאונד (ובשכבת "הכל") */
   svg.style.opacity = P.covAlpha ?? 1;   /* שקיפות מפת הפיזור (תצוגה ▾ / סליידר ה-SPL) */
   /* רמקול מסומן: הכיסוי שלו בולט ב-30% (×1.3) ושל שאר הרמקולים מונמך (×0.7) — רואים את הלובה שלו על רקע השאר */
   const covSel = (() => { const sn = sel && byId(sel); return sn && sn.kind === 'point' && isSpkPtype(sn) ? sn.id : null; })();
@@ -10828,7 +10882,7 @@ function renderPanel() {
         <span style="width:12px;height:12px;border-radius:3px;background:${zColor(z)};flex:none"></span>
         <span class="txt">${esc(z.name)} · ${esc(z.usage || 'ללא תכלית')}${P.scale ? ' · ' + (z.w * P.scale).toFixed(0) + '×' + (z.h * P.scale).toFixed(0) + ' מ׳' : ''}</span>
       </div>`).join('') +
-      `<h3 class="sec">🔊 פיזור רמקולים (SPL)</h3>
+      (discCur() === 'audio' ? `<h3 class="sec">🔊 פיזור רמקולים (SPL)</h3>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:6px"><input type="checkbox" style="width:auto" ${P.showCoverage ? 'checked' : ''} onchange="P.showCoverage=this.checked;render();save()"> הצג קונוסי כיסוי וד"ב לפי מרחק</label>
       ${P.showCoverage ? `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;margin-bottom:4px"><input type="checkbox" style="width:auto" ${P.covRefl !== false ? 'checked' : ''} onchange="P.covRefl=this.checked;render();save()"> הצג החזרות מקירות (לפי חומר הקיר וספיגת החלל)</label>
       <button style="width:100%;margin-bottom:6px" onclick="window.__micPlace=true;render()">🎙 מקם מיקרופון מדידה — לחץ ואז על התכנית</button>
@@ -10843,6 +10897,7 @@ function renderPanel() {
       </div>
       <button style="width:100%;margin-bottom:4px" onclick="$('#spkDataIn').click()">📥 ייבוא נתוני רמקולים (CSV/JSON · מ-EASE/GLL)</button>
       <p class="muted" style="font-size:10px">CSV עם עמודות: model,H,V,sens,max · או JSON [{model,h,v,sens,max}]. ${(store.spkLib && Object.keys(store.spkLib).length) ? Object.keys(store.spkLib).length + ' דגמים בספרייה.' : ''}</p>` : ''}
+` : '') + `
       <h3 class="sec">〰 סגנון קווים</h3>
       <div class="fld"><select onchange="P.route=this.value;render()">
         <option value="curve" ${P.route !== 'ortho' ? 'selected' : ''}>מעוגל (ברירת מחדל)</option>
@@ -10863,7 +10918,7 @@ function renderPanel() {
     return;
   }
   const linkedIt = n.srcIid ? impItems.find(x => x.iid === n.srcIid) : null;
-  let html = `<h3 class="sec">עריכת מוקד</h3>
+  let html = `<h3 class="sec">עריכת מוקד</h3>${n.kind !== 'point' ? `<div class="fld"><label>שייך לתחום — באיזו שכבה ובאיזו הצעה הוא מופיע</label><select onchange="nodeSetLayer('${n.id}',this.value)">${[['audio', '🔊 סאונד'], ['light', '💡 תאורה'], ['video', '📺 וידאו'], ['all', '🧩 משותף לכל התחומים']].map(([k, l]) => `<option value="${k}" ${nodeLayer(n) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
     ${linkedIt ? `<div class="fld"><label>שם המוצר (מהצעת המחיר)</label><textarea rows="2" style="width:100%;resize:vertical;font-family:inherit;font-size:13px;line-height:1.3" onchange="const it=impItems.find(x=>x.iid==='${n.srcIid}');if(it){it.name=this.value;save();render();}">${esc(linkedIt.name)}</textarea></div>` : ''}
     <div class="fld"><label>שם</label><textarea rows="2" style="width:100%;resize:vertical;font-family:inherit;font-size:13px;line-height:1.3" onchange="nodeSetName('${n.id}',this.value)">${esc(n.name)}</textarea></div>
     ${!linkedIt && (n.kind === 'point' || n.kind === 'panel') && !n.srcKind ? `<button style="width:100%;margin:-2px 0 8px;background:#fff7e6;color:#8a5a00;border:1px solid #f0d9a6;font-weight:700" onclick="nodeOpenOfferRow('${n.id}')" title="שורה חדשה בהצעת המחיר כפריט כללי (מק״ט 1) בשם המוקד — הכמות 1, המחיר נערך בטבלת ההצעה">🧾 פתח שורה בהצעה — פריט כללי "${esc((n.name || '').slice(0, 30))}"</button>` : ''}
@@ -15814,7 +15869,7 @@ function sendOffer() {
       <input id="ofAcc" autocomplete="off" value="${esc(P.accountName || '')}" data-key="${esc(P.accountKey || '')}" data-name="${esc(P.accountKey ? P.accountName || '' : '')}" placeholder="🔍 שם לקוח או מפתח חשבון…" oninput="ofAccSearch(this)" onfocus="ofAccSearch(this)">
       <div id="ofAccList" style="display:none;position:absolute;z-index:5;left:0;right:0;max-height:220px;overflow-y:auto;background:#fff;border:1px solid #ddd;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.18)"></div>
       <div id="ofAccSt" class="muted" style="font-size:10px;margin-top:2px">${P.accountKey ? '✓ לקוח <b>' + esc(P.accountKey) + '</b> · ' + esc(P.accountName || '') : ''}</div></div>
-    <div class="fld"><label>שם ההצעה — חובה בהצעת פרויקט (מבדיל בין הצעות באותו פרויקט)</label><input id="ofName" value="${esc((P.name || 'הצעה') + ' — סאונד וחיווט')}"></div>
+    <div class="fld"><label>שם ההצעה — חובה בהצעת פרויקט (מבדיל בין הצעות באותו פרויקט)</label><input id="ofName" value="${esc((P.name || 'הצעה') + ' — ' + ({ light: 'תאורה', video: 'וידאו', all: 'סאונד, תאורה ווידאו' }[P.layer] || 'סאונד וחיווט'))}"></div>
     <div class="fld" id="ofInfraW"><label>אופן העברת התשתית — חובה בהצעת פרויקט</label><select id="ofInfra">
       <option value="technician_install_site">🔧 טכנאי מביא לאתר ההתקנה</option>
       <option value="one_time_delivery">🚚 משלוח חד-פעמי לאתר</option>
@@ -16078,6 +16133,7 @@ function sendOffer() {
         /* סימון הפרויקט: נשלחה הצעה + שיוך הלקוח (מוצג במנהל הפרויקטים) */
         P.offerSent = true; P.offerAt = Date.now();
         P.erpOfferCode = code || P.erpOfferCode;
+        if (code) { P.erpOfferBy = P.erpOfferBy || {}; P.erpOfferBy[P.layer || 'audio'] = code; }   /* הצעה נפרדת לכל תחום — קוד לכל אחת */
         /* הפרויקט שההצעה עליו — גם כשנוצר עכשיו (new_project) — כדי שההצעה הבאה תיפתח עליו */
         P.erpProjId = res.project_id || payload.project_id || P.erpProjId;
         P.erpProjName = res.project_name || payload.project_name || P.erpProjName;
@@ -16167,19 +16223,61 @@ function impSheetTag() {
     if (others) offerModeAsk();
   }
 }
-function impLoad() {
-  const all = P.impSaved || [];
-  if (P.offerMode === 'split' && (P.sheets || []).length > 1) { const first = P.sheets[0].id; return all.filter(it => (it.sh || first) === P.curSheet); }
-  return all;
+/* 🧾 הצעה נפרדת לכל תחום: כל שורה שייכת לתחום (it.disc). שורה חדשה = התחום של השכבה שבה נוספה;
+   שורה ותיקה בלי תיוג — תאורה רק כשהיא גוף תאורה / נוספה מתכנית תאורה, אחרת סאונד (לא מנחשים וידאו). */
+function itemDiscGuess(it) {
+  if (!it) return 'audio';
+  if (it.cat === 'lighting' || /^(תכנית תאורה|תאורה)$/.test(it.src || '')) return 'light';
+  try { if (typeof fxIsLightItem === 'function' && fxIsLightItem(it)) return 'light'; } catch (e) {}
+  return 'audio';
 }
+function itemDisc(it) { return (it && it.disc) || itemDiscGuess(it); }
+function impInView(it) {
+  if (P.offerMode === 'split' && (P.sheets || []).length > 1 && (it.sh || P.sheets[0].id) !== P.curSheet) return false;
+  const L = P.layer || 'audio';
+  return L === 'all' || itemDisc(it) === L;
+}
+function impDiscTag() { const L = P.layer || 'audio'; for (const it of impItems) if (!it.disc) it.disc = L !== 'all' ? L : itemDiscGuess(it); }
+function impLoad() { return (P.impSaved || []).filter(impInView); }
 function impStore() {
   if (typeof impItems === 'undefined') return;
-  impSheetTag();
-  if (P.offerMode === 'split' && (P.sheets || []).length > 1) {
-    const cur = P.curSheet, first = P.sheets[0].id;
-    P.impSaved = (P.impSaved || []).filter(it => (it.sh || first) !== cur && !impItems.includes(it)).concat(impItems);
-  } else P.impSaved = impItems;
+  impSheetTag(); impDiscTag();
+  const cur = new Set(impItems);
+  /* מה שלא בתצוגה (תחום אחר / תכנית אחרת) נשאר; מה שבתצוגה = בדיוק impItems (שורה שנמחקה ממנו — נמחקה) */
+  P.impSaved = (P.impSaved || []).filter(it => !cur.has(it) && !impInView(it)).concat(impItems);
 }
+/* סיכום לכל תחום — כמה שורות וכמה כסף (לשורת התחומים בכותרת ההצעה) */
+function impDiscStats() {
+  const st = { audio: { n: 0, sum: 0 }, light: { n: 0, sum: 0 }, video: { n: 0, sum: 0 } };
+  const split = P.offerMode === 'split' && (P.sheets || []).length > 1, L = P.layer || 'audio', cur = new Set(impItems);
+  const add = (it, k) => { const d = st[k] || st.audio; d.n++; if (it.on !== false && it.dest !== 'ignore') d.sum += (+it.price || 0) * (+it.qty || 0); };
+  /* קריאה בלבד (נקרא מתוך רינדור): מה שמוצג = impItems, השאר מהשמור */
+  (P.impSaved || []).forEach(it => { if (cur.has(it) || impInView(it)) return; if (split && (it.sh || P.sheets[0].id) !== P.curSheet) return; add(it, itemDisc(it)); });
+  impItems.forEach(it => add(it, it.disc || (L !== 'all' ? L : itemDiscGuess(it))));
+  return st;
+}
+function impDiscHTML() {
+  const st = impDiscStats(), L = P.layer || 'audio';
+  if (L === 'audio' && !st.light.n && !st.video.n) return '';   /* פרויקט סאונד בלבד — אין מה להציג */
+  const chip = k => `<button onclick="setLayer('${k}')" style="padding:3px 10px;border-radius:999px;font-size:11.5px;border:1px solid ${L === k ? '#c9502e' : '#ddd'};background:${L === k ? '#c9502e' : '#fff'};color:${L === k ? '#fff' : '#333'};font-weight:${L === k ? 700 : 500}" title="הצעת ה${DISC_NAME[k]} — נפרדת, עם התכנית והדוח שלה">${DISC_LBL[k]} · ${st[k].n}${st[k].sum ? ' · ₪' + Math.round(st[k].sum).toLocaleString() : ''}</button>`;
+  const tot = st.audio.sum + st.light.sum + st.video.sum, nAll = st.audio.n + st.light.n + st.video.n;
+  return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-4px 0 8px;padding:6px 8px;border-radius:8px;background:#f7f5f0;font-size:12px">
+    <span style="font-weight:700;white-space:nowrap">🧾 הצעה נפרדת לכל תחום:</span>${['audio', 'light', 'video'].map(chip).join('')}
+    <button onclick="setLayer('all')" style="padding:3px 10px;border-radius:999px;font-size:11.5px;border:1px solid ${L === 'all' ? '#2d3444' : '#ddd'};background:${L === 'all' ? '#2d3444' : '#fff'};color:${L === 'all' ? '#fff' : '#333'}" title="כל התחומים יחד">🧩 הכל · ${nAll}${tot ? ' · ₪' + Math.round(tot).toLocaleString() : ''}</button></div>`;
+}
+/* העברת שורה להצעה של תחום אחר */
+function impMoveDisc(i) {
+  const it = impItems[i]; if (!it) return;
+  const cur = itemDisc(it);
+  const ov = uiModal(`<b style="font-size:14px">לאיזו הצעה שייכת השורה?</b><p class="muted" style="font-size:11.5px;margin:4px 0 10px">${esc(String(it.name || '').slice(0, 70))}</p>
+    <div style="display:grid;gap:6px">${['audio', 'light', 'video'].map(k => `<button data-d="${k}" style="text-align:right;padding:9px 12px;${k === cur ? 'background:#eef7f1;font-weight:700' : ''}">${DISC_LBL[k]}${k === cur ? ' — כאן היא עכשיו' : ''}</button>`).join('')}</div>
+    <button data-x style="width:100%;margin-top:8px">ביטול</button>`);
+  ov.querySelector('[data-x]').onclick = () => ov.remove(); ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+  ov.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { ov.remove(); const k = b.dataset.d; if (k === cur) return;
+    pushHistory(); it.disc = k; impStore(); impItems = impLoad(); save(); render();
+    uiToast('🧾 השורה עברה להצעת ה' + DISC_NAME[k] + (P.layer !== 'all' ? ' — היא מוצגת בשכבת ' + DISC_NAME[k] : ''), 5000); });
+}
+window.impMoveDisc = impMoveDisc; window.impDiscHTML = impDiscHTML;
 function offerModeSet(mode) {
   impStore(); P.offerMode = mode; impItems = impLoad(); save(); render();
   uiToast(mode === 'split' ? '🧾 הצעה נפרדת לכל תכנית — כל תכנית מציגה ומייצאת את הפריטים שלה' : '🧾 הצעה אחת מאוחדת לכל הפרויקט', 5000);
@@ -16291,7 +16389,7 @@ function renderImp() {
         <td style="font-size:11px;white-space:nowrap">${it.added ? (stockUsage(it) || 'בתכנית') : (it.placed ? it.placed + '/' + it.qty : '—')}</td>
         <td><select style="font-size:10.5px;padding:1px 3px;max-width:118px;${it.inst === 'client' ? 'background:#fff3cd' : it.inst === 'ext' ? 'background:#e8f0fe' : it.inst === 'ko' ? 'background:#eef7f1' : ''}" title="מי מתקין את הפריט" onchange="impItems[${i}].inst=this.value||undefined;renderImp();save()">${INST_OPTS.map(([v, l]) => `<option value="${v}" ${(it.inst || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
         <td style="font-size:10px;max-width:70px;overflow:hidden">${esc(it.src)}</td>
-        <td><button style="padding:1px 7px" onclick="impItems.splice(${i},1);renderImp();save()">✕</button></td></tr>`;
+        <td style="white-space:nowrap"><button style="padding:1px 4px;font-size:11px;border:none;background:none;opacity:.7" title="שייך להצעת ה${DISC_NAME[itemDisc(it)]} — לחץ להעברה להצעה של תחום אחר" onclick="impMoveDisc(${i})">${DISC_LBL[itemDisc(it)].slice(0, 2)}</button><button style="padding:1px 7px" onclick="impItems.splice(${i},1);renderImp();save()">✕</button></td></tr>`;
   };
   let rowsHtml = '';
   if (dockWide) {
@@ -16342,7 +16440,7 @@ function renderImp() {
   const catBar = q && allRes.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin:-2px 0 6px"><button onclick="dockCat='';renderImp()" style="padding:2px 8px;font-size:11px;${dockCat ? '' : 'background:#1a1e28;color:#fff'}">הכל ${allRes.length}</button>${kitN ? `<button onclick="dockCat='kit';renderImp()" style="padding:2px 8px;font-size:11px;${dockCat === 'kit' ? 'background:#1a1e28;color:#fff' : ''}">🧰 קיטים ${kitN}</button>` : ''}${SRCH_CATS.filter(([c]) => catN[c]).map(([c, l]) => `<button onclick="dockCat='${c}';renderImp()" style="padding:2px 8px;font-size:11px;${dockCat === c ? 'background:#1a1e28;color:#fff' : ''}">${l} ${catN[c]}</button>`).join('')}</div>` : '';
   const catHdr = r => { if (dockCat || !r.cat || r.cat === lastCat) return ''; lastCat = r.cat; return `<div style="font-size:11px;font-weight:800;color:#666;margin:6px 2px 2px">${(SRCH_CATS.find(x => x[0] === r.cat) || [])[1] || ''}</div>`; };
   dk.innerHTML = `<div id="dockGrip" title="גרור לשינוי הגובה"></div><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;border-bottom:1px solid #eee;padding-bottom:6px">
-      <h3 style="font-size:14px;flex:1;margin:0">🧾 הצעת מחיר · פריטים (${impItems.length})</h3>
+      <h3 style="font-size:14px;flex:1;margin:0">🧾 הצעת מחיר${P.layer && P.layer !== 'audio' ? ' — ' + DISC_LBL[P.layer] : ''} · פריטים (${impItems.length})</h3>
       ${pinMode ? '<span style="background:#ff8a50;color:#1a1e28;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px">📌 נקר על התכנית (Esc לסיום)</span>' : ''}
       ${connPin ? '<span style="background:#ff8a50;color:#1a1e28;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px">📌 לחץ ליד קצה כבל (Esc לסיום)</span>' : ''}
       ${replFor ? '<span style="background:#7aa2ff;color:#1a1e28;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px">🔄 חפש ובחר מוצר להחלפה (Esc לביטול)</span>' : ''}
@@ -16351,7 +16449,7 @@ function renderImp() {
       ${legendBtnHTML()}
       <button onclick="dockWide=!dockWide;renderImp()" title="${dockWide ? 'חזרה לגובה הרגיל' : 'הגבה על רוב המסך'}" style="${dockWide ? 'background:#ff8a50' : ''}">${dockWide ? '⤡' : '⤢'}</button>
       <button onclick="dockMin=true;renderImp()" title="כווץ לשורה אחת">▾</button>
-    </div>${impModeHTML()}
+    </div>${impDiscHTML()}${impModeHTML()}
     <div class="fld"><input id="dockQin" placeholder="🔍 חפש מוצר או קיט… לחיצה = הוספה ונעיצה" value="${esc(dockQ)}" oninput="dockQupd(this.value)" style="width:100%"></div>` + catBar + brandBar +
     (results.length ? results.map(r => r.type === 'kit'
       ? `<div class="crow" onclick="pickKitInline(${r.i})"><span class="badge" style="background:#534ab7">${r.n}</span><span class="txt"><b>🧰 ${esc(r.name)}</b> · קיט מלא</span></div>`
@@ -16560,6 +16658,8 @@ function renderZones() {
     const c = zColor(z);
     svgp += `<polygon points="${z.poly.map(p => p.x + ',' + p.y).join(' ')}" fill="${c}${zoneFillHex()}" stroke="${c}" stroke-width="2.5" stroke-dasharray="8 5" ${selZone === z.id ? `style="filter:drop-shadow(0 0 4px ${c})"` : ''}/>`;
   });
+  if (P.layer === 'all') { const sh0 = curSheet(P); [['zonesLight', '#b7761f', '💡'], ['zonesVideo', '#0b6e8a', '📺']].forEach(([k, c, ic]) => ((sh0 && sh0[k]) || []).forEach(z => { const b = zoneBounds(z);
+    svgp += (z.poly ? `<polygon points="${z.poly.map(p => p.x + ',' + p.y).join(' ')}"` : `<rect x="${b.L}" y="${b.T}" width="${b.W}" height="${b.H}"`) + ` fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 6"/><text x="${b.L + b.W / 2}" y="${b.T + 16}" text-anchor="middle" font-size="11" font-weight="700" fill="${c}">${ic} ${esc(String(z.name || '').slice(0, 18))}</text>`; })); }
   /* קירות: סגור-קשה=קו עבה כהה, סגור-רך=חום בינוני, פתוח=מקווקו אפור. ממוספרים לפוליגון. */
   const wallLine = (x1, y1, x2, y2, w, num) => {
     let s = '';
@@ -19410,14 +19510,18 @@ function exportReportPart(part) { window.__rpTab = part || 'cust'; exportPDF(); 
 window.exportReportPart = exportReportPart;
 function exportPDF() {
   window.__rpHideMic = true;   /* מיקרופוני מדידה לא בצילומי הדוח */
-  try { return exportPDF0(); } finally { window.__rpHideMic = false; try { renderNodes(); } catch {} }   /* המיקרופונים חוזרים לתכנית החיה */
+  /* דוח נפרד לכל תחום: בשכבת סאונד / תאורה / וידאו הדוח רואה רק את המוקדים והכבלים שלה (ואת המשותפים); "הכל" = דוח משולב.
+     exportPDF0 סינכרוני ולא שומר — המערכים המלאים חוזרים ב-finally לפני שמשהו אחר רץ */
+  const sh = (P.layer || 'audio') !== 'all' && typeof curSheet === 'function' ? curSheet(P) : null, n0 = sh && sh.nodes, c0 = sh && sh.cables;
+  if (sh) { const cabs = c0.filter(layerHasCable), nds = n0.filter(layerHas); sh.nodes = nds; sh.cables = cabs; }
+  try { return exportPDF0(); } finally { if (sh) { sh.nodes = n0; sh.cables = c0; } window.__rpHideMic = false; try { renderNodes(); renderWires(); } catch {} }   /* המיקרופונים חוזרים לתכנית החיה */
 }
 function exportPDF0() {
   recalcCableLengths();   /* אורכים עדכניים לפי המיקומים והתוואים — גם לכבלים שלא נגעו בהם מאז */
   const racks = P.nodes.filter(n => n.kind === 'rack');
   const points = P.nodes.filter(n => n.kind === 'point');
   let h = `<div class="rp-cover"><div class="rp-logo">KO</div><div>
-    <h1>KO Projects — דוח פרויקט</h1><h2>${esc(P.name)}</h2>
+    <h1>KO Projects — דוח פרויקט${P.layer && P.layer !== 'all' && (P.layer !== 'audio' || (P.impSaved || []).some(it => itemDisc(it) !== 'audio')) ? ' · ' + DISC_LBL[P.layer || 'audio'] : ''}</h1><h2>${esc(P.name)}</h2>
     <p>${new Date().toLocaleDateString('he-IL')} · ${racks.length} ארונות · ${points.length} מוקדי קצה · ${P.cables.length} כבלים${P.room && (P.room.ceil || P.room.usage) ? `<br>תקרה: ${P.room.ceil || '?'} מ׳ · ספיגה אקוסטית: ${P.room.absorb ?? '?'}/10 · שימוש: ${esc(P.room.usage || '—')}` : ''}${P.scale ? ' · קנה מידה מכויל ✓' : ''}${(P.zones || []).length ? '<br>אזורי סאונד: ' + P.zones.map(z => esc(z.name) + ' (' + esc(z.usage || '—') + ')').join(' · ') : ''}</p>
   </div>
     <div class="rp-toc" data-rptoc><div class="rp-toc-h">הדוח מחולק לשלושה חלקים — לחיצה עוברת לחלק:</div><div class="rp-toc-r">${RP_TABS.map((t, i) => `<a class="rp-toc-b" data-rppart="${t.id}" href="#rp-part-${t.id}"><span class="rp-toc-n">${i + 1}</span><span class="rp-toc-i">${t.ic}</span><b>${esc(t.n)}</b><small>${esc(RP_TAB_DESC[t.id] || '')}</small></a>`).join('')}</div></div>
