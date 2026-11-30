@@ -145,12 +145,13 @@ export async function handleErp(req, res, path0, isOwner, ctx = {}) {
       const items = (p.items || []).filter(it => it.item_key && (+it.quantity || 0) >= 1);
       if (!items.length) errors.push('אין פריטים עם מק"ט ליצירת הצעה');
       if (errors.length) { send(res, 400, { ok: false, errors }); return true; }
-      if (!canOffer) { send(res, 403, { ok: false, errors: [SENDER_REASON.not_permitted] }); return true; }
+      const logOffer = r => { try { if (ctx.offerLog) ctx.offerLog(r); } catch {} };   /* לדף /admin: הניסיון האחרון של האדם ולמה נכשל */
+      if (!canOffer) { logOffer({ ok: false, error: SENDER_REASON.not_permitted }); send(res, 403, { ok: false, errors: [SENDER_REASON.not_permitted] }); return true; }
       /* בשם מי: מרגע שהכניסה עם KO ERP פעילה — רק הטוקן של האדם (בלי נפילה לטוקן המשותף ולתחילית MCP-) */
       let auth;
       if (ctx.erpLoginLive && await ctx.erpLoginLive()) {
         const c = ctx.caller ? await ctx.caller() : { personal: false, reason: 'not_signed_in' };
-        if (!c.personal) { send(res, 403, { ok: false, need_signin: c.reason === 'not_signed_in' || c.reason === 'signin_again', errors: [SENDER_REASON[c.reason] || SENDER_REASON.not_signed_in] }); return true; }
+        if (!c.personal) { logOffer({ ok: false, error: SENDER_REASON[c.reason] || SENDER_REASON.not_signed_in }); send(res, 403, { ok: false, need_signin: c.reason === 'not_signed_in' || c.reason === 'signin_again', errors: [SENDER_REASON[c.reason] || SENDER_REASON.not_signed_in] }); return true; }
         auth = c.auth;
       } else if (!isOwner) { send(res, 403, { ok: false, errors: [SENDER_REASON.not_signed_in] }); return true; }
       const args = { currency_code: p.currency_code || 'ILS', items: items.map(it => ({ item_key: it.item_key, item_name: it.item_name, quantity: Math.max(1, Math.round(+it.quantity)), ...(it.unit_price != null ? { unit_price: +it.unit_price } : {}), ...(it.notes ? { notes: it.notes } : {}) })) };
@@ -183,6 +184,7 @@ export async function handleErp(req, res, path0, isOwner, ctx = {}) {
         }
       }
       const result = await erpCall('create_offer', args, auth);
+      logOffer({ ok: true });
       const pid = (result && result.project_id) || args.project_id;
       send(res, 200, { ok: true, result, note, project_web_url: pid ? projectWebUrl(pid) : '', skipped_without_key: p.items_without_key || [] }); return true;
     }
@@ -207,6 +209,9 @@ export async function handleErp(req, res, path0, isOwner, ctx = {}) {
       await deleteConnection(ctx.storage);   /* רק החיבור השמור; הטוקן עצמו נשלל ב-ERP (Admin) */
       send(res, 200, await kitsStatus(process.env, ctx.storage)); return true;
     }
-  } catch (e) { send(res, e.needSignin ? 401 : 502, { ok: false, need_signin: !!e.needSignin, errors: [String(e.message || e)] }); return true; }
+  } catch (e) {
+    /* סירוב של ה-ERP בזמן יצירת הצעה (חיפוש הפרויקט או create_offer) — נרשם כניסיון האחרון של האדם, לדף /admin */
+    if (path0 === '/api/erp/offer' && req.method === 'POST' && ctx.offerLog) try { ctx.offerLog({ ok: false, error: String(e.message || e) }); } catch {}
+    send(res, e.needSignin ? 401 : 502, { ok: false, need_signin: !!e.needSignin, errors: [String(e.message || e)] }); return true; }
   send(res, 404, { ok: false, errors: ['unknown ERP route'] }); return true;
 }

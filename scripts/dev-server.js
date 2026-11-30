@@ -8,10 +8,10 @@ import { execFile } from 'node:child_process';
 import { stat, readdir, readFile, writeFile } from 'node:fs/promises';
 import { makeStorage } from './storage.js';
 import { openStore, readStore, writeStore } from './db.js';
-import { isLocal, requestUser, sessionUser, handleAuth, handleOwnerLink, filterStore, mergeStore, publicUser, initAuth, authRefresh, isAdmin, canErpPull, erpSignIn, erpLinkedUsers, endErpSessions, setAuthHooks, inviteForSignup, signupEmailCheck, erpTokenKey, ownerEmailsSet } from './auth.js';
+import { isLocal, requestUser, sessionUser, handleAuth, handleOwnerLink, filterStore, mergeStore, publicUser, initAuth, authRefresh, isAdmin, canErpPull, canErpOffers, userById, noteErpOffer, erpSignIn, erpLinkedUsers, endErpSessions, setAuthHooks, inviteForSignup, signupEmailCheck, erpTokenKey, ownerEmailsSet } from './auth.js';
 import { erpLoginAvailable, loginStart, loginCallback, BIND_COOKIE, saveUserTokens, forgetUserTokens, startErpSync, searchErpUsers, accessTokenFor, requestSignupLink } from './erp-login.js';
-import { erpQuotes, erpQuoteItems, erpOrdersIndex } from './erp-client.js';
-import { handleErp } from './erp-routes.js';
+import { erpQuotes, erpQuoteItems, erpOrdersIndex, erpCall } from './erp-client.js';
+import { handleErp, SENDER_REASON } from './erp-routes.js';
 import { reportTokenFor, projectForReportToken } from './report-links.js';
 import { handleBugs, initBugs } from './bugs.js';
 import { injectLogicData } from './logic-data.js';
@@ -180,6 +180,25 @@ async function erpCaller(me, opts) {
   const t = await accessTokenFor(process.env, storage, uidT);
   if (!t.ok) return { personal: false, name, reason: t.reason === 'signin' ? 'signin_again' : 'erp_unreachable' };
   return { personal: true, name, auth: { url: t.base + '/api/mcp', token: t.token } };
+}
+/* 🔎 "בדוק ERP" בדף /admin (בעלים בלבד): למה אדם יכול / לא יכול ליצור הצעה ב-ERP מכאן. כל השרשרת, בסדר שבו השליחה בודקת אותה:
+   ההרשאה כאן → קישור לחשבון ERP → מה ה-ERP אמר על החשבון בכניסה האחרונה → הכניסה השמורה עדיין בתוקף (רענון הטוקן שלו, כמו בכל שליחה)
+   → ה-ERP עונה לבקשה בשמו (get_offer_options — קריאה בלבד; שום הצעה לא נוצרת). הטוקן עצמו לא יוצא מהשרת */
+async function erpCheckUser(u) {
+  const steps = [], add = (ok, text, fix) => { steps.push({ ok: !!ok, text, fix: ok ? '' : (fix || '') }); return !!ok; };
+  const done = () => ({ ok: steps.every(s => s.ok), name: u.name || u.email || '', steps, last: u.erpLastOffer || null });
+  if (u.blocked) add(false, 'המשתמש חסום ב-KO Projects', 'בטל את החסימה בשורה הזו');
+  if (u.pending) add(false, 'בקשת הגישה עוד ממתינה לאישור', 'אשר אותה בשורה הזו');
+  const may = canErpOffers(u);
+  add(may, may ? 'KO Projects מרשה ליצור הצעות (' + (u.erpOffers === true ? 'הותר במפורש' : 'לפי התפקיד') + ')' : 'KO Projects לא מרשה ליצור הצעות (' + (u.erpOffers === false ? 'נחסם במפורש' : 'לפי התפקיד: משתמש חיצוני') + ')', 'שנה בשורה הזו את "כתיבת הצעות ל-ERP" ל"מותר"');
+  if (!add(!!u.erpId, u.erpId ? 'מקושר לחשבון KO ERP' : 'עוד לא הייתה כניסה עם KO ERP. הצעה נוצרת ב-ERP בשם האדם עצמו, ולכן בלי כניסה כזו אין שליחה', 'כניסה אחת ל-KO Projects בכפתור "כניסה עם KO ERP" (לא בסיסמה)')) return done();
+  add(u.erpCanOffer !== false, u.erpCanOffer === false ? 'ה-ERP: ' + (SENDER_REASON[u.erpOffersRefusal] || SENDER_REASON.account_not_allowed) : u.erpCanOffer === true ? 'בכניסה האחרונה ה-ERP אישר לחשבון הזה יצירת הצעות' : 'ה-ERP עוד לא אמר אם החשבון רשאי ליצור הצעות (אין כניסה מאז ההוספה)', 'מתקנים ב-ERP (הרשאת מכירות / חשבון Google של KO), ואחר כך כניסה מחדש עם KO ERP');
+  if (!await erpLoginAvailable(process.env, storage)) { add(false, 'הכניסה עם KO ERP לא פעילה בשרת הזה, אז אי אפשר לבדוק את הכניסה מכאן', 'בדוק מהשרת בענן'); return done(); }
+  const c = await erpCaller(u, { read: true });
+  if (!add(c.personal, c.personal ? 'הכניסה השמורה ל-ERP בתוקף' : c.reason === 'signin_again' || c.reason === 'not_signed_in' ? 'אין כניסה שמורה בתוקף ל-ERP (פגה, או שלא נשמרה אף פעם)' : 'ה-ERP לא השיב כרגע', c.reason === 'erp_unreachable' ? 'נסה שוב בעוד רגע' : 'כניסה מחדש עם KO ERP: יציאה מ-KO Projects וכניסה בכפתור "כניסה עם KO ERP" (או הקישור האדום בחלון שליחת ההצעה)')) return done();
+  try { await erpCall('get_offer_options', {}, c.auth); add(true, 'ה-ERP עונה לבקשות בשם החשבון הזה'); }
+  catch (e) { add(false, 'ה-ERP דחה בקשה בשם החשבון הזה: ' + String(e.message || e).slice(0, 300), 'זו תשובה של ה-ERP עצמו. מתקנים שם את ההרשאות של החשבון'); }
+  return done();
 }
 const reqOrigin = req => `${String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim()}://${req.headers['x-forwarded-host'] || req.headers.host}`;
 /* קישור דוח לקריאה בלבד (/r/<token>, scripts/report-links.js): מי שמחזיק בטוקן רואה את הדוח של פרויקט אחד, בלי כניסה —
@@ -405,7 +424,16 @@ const handleReq = async (req, res) => {
     const base = (process.env.PUBLIC_URL || reqOrigin(req)).replace(/\/+$/, '');
     return { report_url: base + '/r/' + await reportTokenFor(storage, pid), open_url: base + '/?open=' + encodeURIComponent(pid) };
   };
-  if (await handleErp(req, res, path0, isOwner, { storage, user: me, caller, reportLink, erpLoginLive: () => erpLoginAvailable(process.env, storage) })) return;
+  if (path0 === '/api/admin/erp-check' && req.method === 'POST') {
+    const out = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    if (!isOwner) return out(403, { error: 'owner only' });
+    if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) return out(415, { error: 'JSON only' });
+    let b = {}; try { b = JSON.parse(await new Promise((ok, no) => { const ch = []; req.on('data', c2 => ch.push(c2)); req.on('end', () => ok(Buffer.concat(ch).toString('utf8') || '{}')); req.on('error', no); })); } catch { return out(400, { error: 'גוף הבקשה אינו JSON תקין' }); }
+    const u = userById(String(b.id || ''));
+    if (!u) return out(404, { error: 'משתמש לא נמצא' });
+    try { return out(200, await erpCheckUser(u)); } catch (e) { return out(502, { error: String(e.message || e) }); }
+  }
+  if (await handleErp(req, res, path0, isOwner, { storage, user: me, caller, reportLink, offerLog: r => { noteErpOffer(me, r); }, erpLoginLive: () => erpLoginAvailable(process.env, storage) })) return;
   /* --- 🧾 אינדקס ההצעות למנהל הפרויקטים (תאריך הצעה אחרונה + אישור) — בעלים בלבד, מטמון 5 דקות (?fresh=1 מרענן) --- */
   if (path0 === '/api/erp/orders-index') {
     if (!isOwner) { res.writeHead(403, { 'content-type': 'application/json' }); res.end('{"error":"owner only"}'); return; }

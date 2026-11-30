@@ -69,6 +69,7 @@ function persist() {
         if (!m) { if (!mails.has(u.email) || (u.erpId && !mem.users.some(x => x.erpId === u.erpId))) { mem.users.push(u); ids.add(u.id); mails.add(u.email); } continue; }
         if (u.lastLogin && (!m.lastLogin || u.lastLogin > m.lastLogin)) m.lastLogin = u.lastLogin;
         if (u.cur && !m.cur) m.cur = u.cur;
+        if (u.erpLastOffer && (!m.erpLastOffer || u.erpLastOffer.at > m.erpLastOffer.at)) m.erpLastOffer = u.erpLastOffer;   /* ניסיון ההצעה האחרון נרשם בצד שבו האדם עבד (בדרך כלל הענן) */
         /* הרשאות: איחוד — הרשאה שניתנה בצד השני (או בבקשה מקבילה כאן) לא נמחקת בדריסה; רק ביטול מפורש (deleted.grants) גובר */
         const revoked = new Set(mem.deleted.grants || []);
         for (const [pid, perm] of Object.entries(u.grants || {})) if (!(m.grants && m.grants[pid]) && !revoked.has(m.id + ':' + pid)) (m.grants = m.grants || {})[pid] = perm;
@@ -189,6 +190,14 @@ export const isStaff = u => !!u && (u.role === 'owner' || u.role === 'admin' || 
 /* שתי הרשאות נפרדות (אורי, 22.11.2026: "אנחנו צריכים 2 הרשאות שונות — מותר למשוך הצעות מ-ERP, ומותר לכתוב הצעות ל-ERP"):
    canErpPull — לראות ולמשוך הצעות קיימות מה-ERP לתוך פרויקט (עד עכשיו בעלים בלבד; לכל משתמש אחר רק אם הותר במפורש: u.erpPull === true);
    canErpOffers — ליצור הצעה ב-ERP */
+/* לדף /admin — "🔎 בדוק ERP": הרשומה המלאה של משתמש (לשרת בלבד), והניסיון האחרון שלו ליצור הצעה ב-ERP (מתי, הצליח או לא, נוסח הסירוב) */
+export function userById(id) { return load().users.find(u => u.id === id) || null; }
+export function noteErpOffer(u, r) {
+  const x = u && u.id ? load().users.find(y => y.id === u.id) : null;
+  if (!x) return Promise.resolve();
+  x.erpLastOffer = { at: new Date().toISOString(), ok: !!(r && r.ok), ...(r && !r.ok ? { error: String(r.error || '').slice(0, 400) } : {}) };
+  return persist();
+}
 export const canErpPull = u => !!u && (u.role === 'owner' || u.erpPull === true);
 export const canErpOffers = u => !!u && (u.role === 'owner' || u.erpOffers === true || (u.erpOffers !== false && (u.role === 'admin' || u.role === 'pm')));
 /* אובייקט המשתמש של הבקשה עלול להשתייך לעותק DB שרענון רקע כבר החליף (authRefresh כל 10 שניות רץ במקביל לקריאת ה-store) —
@@ -443,7 +452,7 @@ export async function handleAuth(req, res, path, store) {
       const projOf = u => { const g = { ...(u.grants || {}) }; for (const p of store.projects || []) if (p.by === u.id && !g[p.id]) g[p.id] = 'edit';
         return Object.entries(g).filter(([id]) => pById.has(id)).map(([id, perm]) => { const p = pById.get(id); return { id, name: pn[id] || id, perm, created: p.by === u.id, upd: +p.upd || null, nodes: (p.nodes || []).length }; }).sort((a, b) => (b.upd || 0) - (a.upd || 0)); };
       return json(res, 200, {
-        users: db.users.map(u => ({ ...publicUser(u), createdAt: u.createdAt, lastLogin: u.lastLogin || null, projects: projOf(u) })),
+        users: db.users.map(u => ({ ...publicUser(u), createdAt: u.createdAt, lastLogin: u.lastLogin || null, projects: projOf(u), erpCanOffer: u.erpCanOffer === false ? false : u.erpCanOffer === true ? true : null, erpLastOffer: u.erpLastOffer || null })),
         invites: db.invites.map(i => ({ token: i.token, url: origin(req) + '/join/' + i.token, uses: (i.uses || []).length, valid: inviteValid(i), projects: i.projects.map(id => pn[id] || id), perm: i.perm, email: i.email, label: i.label, createdAt: i.createdAt, exp: i.exp, usedBy: i.usedBy ? (db.users.find(u => u.id === i.usedBy) || {}).email : null, revoked: !!i.revoked })),
       }), true;
     }

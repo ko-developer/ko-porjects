@@ -37,7 +37,24 @@ button.warn{background:#fdeee8;color:#8c2f16;border-color:#f3c9bd}button.ok{back
   var fmt = function (t) { if (!t) return '—'; var d = new Date(t); return isNaN(d) ? '—' : d.toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }); };
   /* מי רשאי ליצור הצעות ב-ERP — לכל משתמש: לפי התפקיד (ברירת מחדל) / מותר / חסום */
   function erpOffersSel(u) { var by = (u.role === 'admin' || u.role === 'pm') ? 'מותר' : 'חסום', v = u.erpOffers === true ? '1' : u.erpOffers === false ? '0' : ''; return '<br><select data-erpoffers="' + esc(u.id) + '" style="margin-top:4px' + (u.canErpOffers ? '' : ';color:#8c2f16') + '" title="מי רשאי ליצור הצעות מחיר ב-ERP מתוך KO Projects. בלי קביעה — לפי התפקיד: אדמין ומנהל פרויקטים כן, משתמש חיצוני לא. גם מי שהורשה צריך להיכנס עם KO ERP, וה-ERP עצמו צריך לאפשר לו הצעות">' + [['', 'כתיבת הצעות ל-ERP: לפי התפקיד (' + by + ')'], ['1', 'כתיבת הצעות ל-ERP: מותר'], ['0', 'כתיבת הצעות ל-ERP: חסום']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'
-      + '<br><select data-erppull="' + esc(u.id) + '" style="margin-top:4px' + (u.erpPull ? '' : ';color:#8c2f16') + '" title="מי רשאי לראות ולמשוך הצעות קיימות מה-ERP לתוך פרויקט. עד עכשיו רק בעל המערכת. מי שהותר לו רואה את ההצעות שחשבון ה-ERP שלו רואה, וצריך להיכנס עם KO ERP">' + [['', 'משיכת הצעות מה-ERP: חסום'], ['1', 'משיכת הצעות מה-ERP: מותר']].map(function (o) { return '<option value="' + o[0] + '"' + ((o[0] === '1') === !!u.erpPull ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; }
+      + '<br><select data-erppull="' + esc(u.id) + '" style="margin-top:4px' + (u.erpPull ? '' : ';color:#8c2f16') + '" title="מי רשאי לראות ולמשוך הצעות קיימות מה-ERP לתוך פרויקט. עד עכשיו רק בעל המערכת. מי שהותר לו רואה את ההצעות שחשבון ה-ERP שלו רואה, וצריך להיכנס עם KO ERP">' + [['', 'משיכת הצעות מה-ERP: חסום'], ['1', 'משיכת הצעות מה-ERP: מותר']].map(function (o) { return '<option value="' + o[0] + '"' + ((o[0] === '1') === !!u.erpPull ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' + erpEffHTML(u); }
+  /* "מותר" למעלה הוא רק ההרשאה כאן. בפועל צריך גם כניסה עם KO ERP בתוקף, וגם שה-ERP עצמו יאשר — הכפתור בודק את כל השרשרת ומראה איפה היא נשברת */
+  function erpEffHTML(u) {
+    if (u.role === 'owner') return '';
+    var warn = !u.canErpOffers ? '' : !u.erp ? 'בפועל אין שליחה: עוד לא הייתה כניסה עם KO ERP' : u.erpCanOffer === false ? 'בפועל אין שליחה: ה-ERP לא מאשר לחשבון הזה הצעות' : '';
+    var lo = u.erpLastOffer, last = lo ? '<div style="font-size:11.5px;margin-top:3px;color:' + (lo.ok ? '#0f6e56' : '#8c2f16') + '">ניסיון אחרון (' + fmt(lo.at) + '): ' + (lo.ok ? 'ההצעה נוצרה ✓' : 'נכשל — ' + esc(lo.error || '')) + '</div>' : '';
+    return (warn ? '<div style="font-size:11.5px;margin-top:3px;color:#8c2f16;font-weight:700">⚠ ' + warn + '</div>' : '') + last +
+      '<div style="margin-top:4px"><button data-erpcheck="' + esc(u.id) + '" title="בודק את כל השרשרת: ההרשאה כאן, הקישור לחשבון ERP, מה ה-ERP אמר על החשבון, האם הכניסה השמורה עדיין בתוקף והאם ה-ERP עונה בשם החשבון. קריאה בלבד — שום הצעה לא נוצרת">🔎 בדוק ERP</button></div><div id="erpchk-' + esc(u.id) + '"></div>';
+  }
+  function erpCheckHTML(r) {
+    if (!r || r.error) return '<div style="color:#8c2f16;font-size:12px;margin-top:4px">הבדיקה נכשלה: ' + esc((r && r.error) || 'אין תשובה מהשרת') + '</div>';
+    var bad = r.steps.filter(function (s) { return !s.ok; })[0];
+    return '<div style="margin-top:5px;padding:7px 9px;border-radius:8px;font-size:12px;line-height:1.5;text-align:right;white-space:normal;background:' + (r.ok ? '#eef7f1' : '#fdf1ee') + ';border:1px solid ' + (r.ok ? '#bfe0cd' : '#e7b8ab') + '">' +
+      '<b style="color:' + (r.ok ? '#0f6e56' : '#8c2f16') + '">' + (r.ok ? '✅ הכול תקין — אפשר ליצור הצעות ב-ERP בשם ' + esc(r.name) : '❌ כרגע אי אפשר ליצור הצעות ב-ERP בשם ' + esc(r.name)) + '</b>' +
+      r.steps.map(function (s) { return '<div>' + (s.ok ? '✓ ' : '✗ ') + esc(s.text) + '</div>'; }).join('') +
+      (bad && bad.fix ? '<div style="margin-top:4px;font-weight:700">מה עושים: ' + esc(bad.fix) + '</div>' : '') +
+      (r.ok ? '<div class="muted" style="margin-top:4px">אם יצירת הצעה עדיין נכשלת, הסירוב מגיע מה-ERP בזמן היצירה עצמה. הנוסח המדויק יופיע כאן כ"ניסיון אחרון" אחרי הניסיון הבא.</div>' : '') + '</div>';
+  }
   function post(url, b) { return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(function (r) { return r.json(); }); }
   var PUB = '';   /* כתובת השרת בענן — לקישור הכניסה שנשלח עם סיסמה חדשה */
   function loadCfg() {
@@ -111,6 +128,11 @@ button.warn{background:#fdeee8;color:#8c2f16;border-color:#f3c9bd}button.ok{back
   }
   document.addEventListener('click', function (e) {
     var t = e.target;
+    if (t.dataset.erpcheck) {
+      var box = document.getElementById('erpchk-' + t.dataset.erpcheck); t.disabled = true; t.textContent = '⏳ בודק…';
+      post('/api/admin/erp-check', { id: t.dataset.erpcheck }).catch(function () { return null; }).then(function (r) { t.disabled = false; t.textContent = '🔎 בדוק ERP'; if (box) box.innerHTML = erpCheckHTML(r); });
+      return;
+    }
     if (t.dataset.approve) {
       var sel = document.querySelector('select[data-role="' + t.dataset.approve + '"]');
       post('/api/admin/user', { id: t.dataset.approve, action: 'approve', role: sel ? sel.value : 'user' }).then(load); return;
