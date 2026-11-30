@@ -7368,4 +7368,7 @@
 "⚠ אין מחיר במחירון":"⚠ No price in price list",
 "קבע מחיר בהצעה":"Set price in quote",
 "קווים נשארו מחוברים":"Lines remain connected",
-"בדוק עומס בטבלת החיווט":"Check load in the wiring table"}
+"בדוק עומס בטבלת החיווט":"Check load in the wiring table",
+"⚠ בדיקת החיבור ל-ERP בשמך נכשלה":"⚠ ERP connection test failed under your name",
+"אפשר לנסות ליצור את ההצעה":"You can try to create the quote",
+"אם ה-ERP יסרב, הסיבה תופיע כאן":"If ERP rejects it, the reason will appear here"}

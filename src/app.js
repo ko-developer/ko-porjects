@@ -16013,9 +16013,12 @@ function sendOffer() {
   }).catch(() => {});
   /* יצירה ישירה דרך השרת; אם אין חיבור (פריסה סטטית) — נשאר מסלול קובץ ידני */
   fetch('/api/erp/status').then(r => r.json()).then(s => {
-    if (!s || !s.ok) { document.getElementById('ofSrvW').style.display = 'none'; document.getElementById('ofNoSrvW').style.display = ''; }
     /* בשם מי: מרגע שהכניסה עם KO ERP פעילה ההצעה נוצרת על שם האדם; בלי כניסה הכפתור מושבת עם הסיבה (scripts/erp-routes.js) */
     const snd = s && s.sender, w = document.getElementById('ofSrvW');
+    /* המסלול הידני (קובץ JSON) רק כשלשרת אין חיבור ERP בכלל. מי שנכנס עם KO ERP רואה תמיד את כפתור היצירה — גם כשבדיקת החיבור נכשלה
+       (אז הסיבה מוצגת מתחתיו); עד 30.11.2026 הכפתור פשוט נעלם, והמסך נראה אחרת ממסך הבעלים בלי שום הסבר */
+    if ((!s || !s.ok) && !(snd && snd.personal)) { document.getElementById('ofSrvW').style.display = 'none'; document.getElementById('ofNoSrvW').style.display = ''; }
+    else if (s && !s.ok && w && !w.querySelector('.ofErpErr')) { const er = document.createElement('div'); er.className = 'ofErpErr'; er.style.cssText = 'font-size:12px;margin-top:5px;color:#c1121f'; er.textContent = '⚠ בדיקת החיבור ל-ERP בשמך נכשלה: ' + String(s.error || '').slice(0, 200) + ' · אפשר לנסות ליצור את ההצעה — אם ה-ERP יסרב, הסיבה תופיע כאן'; w.appendChild(er); }
     if (snd && snd.live && w && !w.querySelector('.ofSender')) {
       const btn = w.querySelector('button'), note = document.createElement('div');
       note.className = 'ofSender'; note.style.cssText = 'font-size:12px;margin-top:5px;color:' + (snd.personal ? '#0f6e56' : '#c1121f');

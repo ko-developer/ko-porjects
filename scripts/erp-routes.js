@@ -64,6 +64,12 @@ export async function handleErp(req, res, path0, isOwner, ctx = {}) {
      מנהל פרויקטים; מי שנחסם במפורש עדיין מחפש לקוחות ופרויקטים כמו קודם, אבל לא יוצר הצעה */
   const u = ctx.user || {}, canOffer = isOwner || u.erpOffers === true || (u.erpOffers !== false && (u.role === 'admin' || u.role === 'pm'));
   const staffErp = !!((u.erpId && (u.role === 'admin' || u.role === 'pm')) || u.erpOffers === true);
+  /* חלון השליחה שואל קודם את /status: מי שעוד לא נכנס עם KO ERP (או לא הורשה) מקבל את הסיבה — הכפתור מוצג מושבת עם קישור הכניסה,
+     ולא המסך של "אין חיבור ERP" שנראה כמו תקלה */
+  if (!isOwner && !staffErp && path0 === '/api/erp/status') {
+    const reason = canOffer ? 'not_signed_in' : 'not_permitted';
+    send(res, 200, { configured: true, ok: true, sender: { live: true, personal: false, name: u.name || '', reason, reason_text: SENDER_REASON[reason] } }); return true;
+  }
   if (!isOwner && (!staffErp || OWNER_ONLY(path0))) { send(res, 403, { ok: false, errors: ['owner only'] }); return true; }
   /* הטוקן לחיפושים: של האדם; לבעלים בלי כניסה ל-ERP — המשותף (auth undefined); לאחר — אין. who = מפתח המטמון */
   const personalWho = 'erp:' + (u.erpId || u.id || '');
@@ -86,14 +92,19 @@ export async function handleErp(req, res, path0, isOwner, ctx = {}) {
       /* sender: בשם מי תישלח הצעה מכאן — לדיאלוג ("שולח בשם…" או הכפתור מושבת עם הסיבה). לא נשמר במטמון — לכל אדם שלו */
       const live = ctx.erpLoginLive ? await ctx.erpLoginLive() : false;
       const c = ctx.caller ? await ctx.caller() : { personal: false, reason: 'not_signed_in' };
-      const sender = canOffer ? { live, personal: !!c.personal, name: c.name || '', reason: c.personal ? null : (c.reason || 'not_signed_in'), reason_text: c.personal ? '' : (SENDER_REASON[c.reason] || SENDER_REASON.not_signed_in) }
+      /* מי שאינו הבעלים שולח רק בשם עצמו — לכן אצלו הכפתור תמיד מוצג: פעיל כשהכניסה ל-ERP בתוקף, ומושבת עם הסיבה וקישור הכניסה כשלא (live) */
+      const sender = canOffer ? { live: live || !isOwner, personal: !!c.personal, name: c.name || '', reason: c.personal ? null : (c.reason || 'not_signed_in'), reason_text: c.personal ? '' : (SENDER_REASON[c.reason] || SENDER_REASON.not_signed_in) }
         : { live: true, personal: false, name: c.name || '', reason: 'not_permitted', reason_text: SENDER_REASON.not_permitted };   /* live: הכפתור מושבת עם הסיבה גם כשהכניסה עם KO ERP עוד לא פעילה */
       /* טוען .env דרך erp-client בקריאה הראשונה — לכן בודקים configured אחרי ניסיון */
       const who = c.personal ? personalWho : 'shared', sc = statusCache.get(who);
       if (sc && Date.now() - sc.at < 60_000) { send(res, 200, { ...sc.body, sender }); return true; }
+      /* לדף /admin ("ניסיון אחרון"): למה חלון השליחה של האדם לא מאפשר ליצור הצעה */
+      const logWhy = why => { if (!isOwner && ctx.offerLog) try { ctx.offerLog({ ok: false, error: why }); } catch {} };
+      /* בלי כניסה אישית בתוקף אין מה לבדוק בשמו (הטוקן המשותף אינו שלו) — הסיבה ב-sender, והחלון מציג אותה ליד הכפתור */
+      if (!isOwner && !c.personal) { logWhy(sender.reason_text); send(res, 200, { configured: true, ok: true, sender }); return true; }
       let body;
       try { await erpCall('get_offer_options', {}, c.personal ? c.auth : undefined); body = { configured: true, ok: true }; }
-      catch (e) { body = { configured: configured() || !!c.personal, ok: false, error: String(e.message) }; }
+      catch (e) { body = { configured: configured() || !!c.personal, ok: false, error: String(e.message) }; logWhy(body.error); }
       capSet(statusCache, who, { at: Date.now(), body }, 100); send(res, 200, { ...body, sender }); return true;
     }
     if (path0 === '/api/erp/options') {
