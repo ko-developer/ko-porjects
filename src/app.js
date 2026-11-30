@@ -6764,6 +6764,7 @@ function showMultiBar() {
   bar.innerHTML = `<b style="font-size:13px">${selMulti.size} מסומנים</b>
     ${spk.length >= 2 ? `<button style="background:#0f6e56;color:#fff;font-weight:700;padding:6px 12px;border-radius:8px" onclick="chainSelectedToAmp()" title="טבלת החיווט נפתחת עם המסומנים ב״רמקולים ללא ערוץ״ — גוררים לערוצי המגבר">🔗 ${spk.length} רמקולים לטבלת החיווט</button>` : ''}
     <button style="background:#534ab7;color:#fff;font-weight:700;padding:6px 12px;border-radius:8px" onclick="multiWinOpen()" title="טבלת המסומנים — גובה, פיזור, רגישות, הספק, אימפדנס לכולם">📋 טבלה</button>
+    ${[...selMulti].some(id => (byId(id) || {}).kind === 'point') ? `<button style="background:#fff;color:#534ab7;font-weight:700;padding:6px 12px;border-radius:8px" onclick="multiSwapOpen()" title="מחליף את המוצר של כל המוקדים המסומנים — גם בהצעת המחיר וגם בטבלת החיווט">🔄 החלף מוצר</button>` : ''}
     <button style="background:#f3d9d2;color:#8c2f16;padding:6px 12px;border-radius:8px" onclick="delNodes([...selMulti])">🗑 מחק</button>
     <button style="background:#3a4152;color:#fff;padding:6px 10px;border-radius:8px" onclick="selMulti.clear();render();document.getElementById('multiBar').remove();multiWinClose()">✕</button>`;
   document.body.appendChild(bar);
@@ -6780,6 +6781,100 @@ function multiApplyRow(id) {
 }
 window.multiApplyRow = multiApplyRow;
 function multiSetAll(k, v) { if (v === '' || v == null) return; [...selMulti].forEach(id => { const n = byId(id); if (n && n.kind === 'point') n[k] = isNaN(+v) || k === 'mount' ? v : +v; }); save(); render(); multiWinRender(); uiToast('✓ ' + selMulti.size + ' מוקדים עודכנו'); }
+/* ---------- 🔄 החלפת מוצר למוקדים מסומנים (אורי, 30.11.2026) ----------
+   המוקדים נשארים במקומם ומחוברים; מתחלפים השם והמק"ט — ולכן גם טבלת החיווט, הכיסוי והדוח, שקוראים את המוקד עצמו.
+   בהצעה: כשמוחלפים כל המוקדים של שורה (ואין עוד שורה של המוצר החדש) — השורה מוחלפת במקום ונשארת בקיט ובאזור שלה;
+   כשמוחלף רק חלק — הכמות עוברת משורת המוצר הישן לשורת המוצר החדש. נתוני הדגם הישן שנשמרו על המוקד (רגישות, הספק, Ω, פיזור, SPL)
+   יורדים, וברירת המחדל של הדגם החדש נכנסת מטבלת הנתונים */
+function nodesSwapProduct(ids, name, key) {
+  const ns = (ids || []).map(byId).filter(n => n && n.kind === 'point');
+  if (!ns.length || !name || typeof impItems === 'undefined') return null;
+  const sameProd = it => (key && String(it.key || '') === String(key)) || it.name === name;
+  const d = typeof SPEC_DICT !== 'undefined' ? SPEC_DICT.find(x => x.re.test(name)) : null;
+  const isSub = /סאב|\bsub\b/i.test(name);
+  const placedOf = iid => (P.sheets && P.sheets.length ? P.sheets : [{ nodes: P.nodes }]).reduce((a, sh) => a + (sh.nodes || []).filter(n => n.kind === 'point' && n.srcIid === iid).length, 0);
+  const zoneOf = n => { const z = typeof nodeZoneGeo === 'function' ? nodeZoneGeo(n) : null; return z ? z.name : ''; };
+  const zAdd = (it, zn, dl) => { if (!zn) return; it.zones = it.zones || {}; const v = (+it.zones[zn] || 0) + dl; if (v > 0) it.zones[zn] = v; else delete it.zones[zn]; };
+  const groups = new Map();
+  ns.forEach(n => { const it = (n.srcIid && impItems.find(x => x.iid === n.srcIid)) || null; if (!groups.has(it)) groups.set(it, []); groups.get(it).push(n); });
+  let tgt = impItems.find(it => it.dest === 'point' && sameProd(it)) || null;
+  const prior = tgt ? placedOf(tgt.iid) : 0;
+  const out = { n: 0, name, left: [], cables: 0, price: null, renum: false }, changed = [];
+  for (const [it, grp] of groups) {
+    if (it && it === tgt) continue;   /* כבר המוצר הזה */
+    if (it && !tgt && grp.length >= placedOf(it.iid) && (+it.qty || 0) <= grp.length) {
+      it.name = name; if (key) it.key = key; else delete it.key;
+      it.price = undefined; autoPrice(it); if (d && d.cat) it.cat = d.cat;
+      tgt = it;
+    } else {
+      if (!tgt) {
+        tgt = { on: true, qty: 0, name, key: key || undefined, src: (it && it.src) || 'החלפת מוצר', dest: 'point', cat: (d && d.cat) || 'other', u: 1, iid: uid('i'), placed: 0, zones: {} };
+        autoPrice(tgt); impItems.splice(it ? impItems.indexOf(it) + 1 : impItems.length, 0, tgt);
+      }
+      grp.forEach(n => { const zn = zoneOf(n); if (it) zAdd(it, zn, -1); zAdd(tgt, zn, 1); n.srcIid = tgt.iid; });
+      tgt.qty = (+tgt.qty || 0) + grp.length; tgt.placed = (tgt.placed || 0) + grp.length; tgt.added = tgt.placed >= tgt.qty;
+      if (it) {
+        it.qty = Math.max(0, (+it.qty || 0) - grp.length); it.placed = Math.max(0, (it.placed || 0) - grp.length); it.added = it.qty > 0 && it.placed >= it.qty;
+        if (it.qty <= 0) impItems.splice(impItems.indexOf(it), 1); else out.left.push({ name: it.name, qty: it.qty });
+      }
+      out.renum = true;
+    }
+    changed.push(...grp);
+  }
+  if (!changed.length) return out;
+  const base = name.slice(0, 40);
+  changed.forEach((n, i) => {
+    const sfx = (/\s*(\([^()]*\))\s*$/.exec(n.name || '') || [])[1];
+    n.name = base + (out.renum ? ' (' + (prior + i + 1) + ')' : sfx ? ' ' + sfx : '');
+    if (key) n.key = key; else delete n.key;
+    ['sens', 'pow', 'ohm', 'vdisp'].forEach(k => delete n[k]);
+    if (n.disp != null) { const g = isSub ? 360 : (typeof guessDisp === 'function' ? guessDisp(name) : null); if (g != null) n.disp = g; else delete n.disp; }
+    if (n.spl != null) { const g = typeof guessSpl === 'function' ? guessSpl(name) : null; if (g) n.spl = g; else delete n.spl; }
+    if (n.ptype === 'sub' && !isSub) delete n.ptype; else if (n.ptype === 'speaker' && isSub) n.ptype = 'sub';
+  });
+  const idSet = new Set(changed.map(n => n.id));
+  out.n = changed.length; out.price = tgt ? tgt.price : null;
+  out.cables = (P.cables || []).filter(c => idSet.has(c.from) || idSet.has(c.to)).length;
+  delete P._gapOk;   /* המוצר השתנה — בדיקת השלמות (עומס מגבר, מתקנים, מחברים) צריכה לרוץ שוב */
+  save(); render(); if (typeof renderImp === 'function') renderImp(); multiWinRender();
+  if (typeof PATCH !== 'undefined' && PATCH && typeof patchRender === 'function') try { patchRender(); } catch (e) {}
+  return out;
+}
+/* חלון הבחירה: חיפוש בקטלוג (בלי קיטים, כבלים וחלקי חילוף) → אישור → החלפה. ids ריק = המוקדים המסומנים */
+function multiSwapOpen(ids0) {
+  const ids = (ids0 && ids0.length ? ids0 : [...selMulti]).filter(id => { const n = byId(id); return n && n.kind === 'point'; });
+  if (!ids.length) return;
+  const cur = [...new Set(ids.map(id => shortModel(nodeFullName(byId(id))) || nodeFullName(byId(id)).slice(0, 24)))].slice(0, 4).join(' · ');
+  const ov = uiModal(`<b style="font-size:14px">🔄 החלפת מוצר — ${ids.length} מוקדים</b>
+    <p class="muted" style="font-size:11.5px;margin:6px 0">עכשיו: <b>${esc(cur)}</b>. בחר את המוצר החדש. המוקדים נשארים במקומם ומחוברים; המוצר מתחלף גם בהצעת המחיר וגם בטבלת החיווט.</p>
+    <input id="swQ" placeholder="חפש את המוצר החדש (דגם / מק״ט)…" style="width:100%;margin:2px 0 6px;box-sizing:border-box" autocomplete="off">
+    <div id="swRes" style="max-height:50vh;overflow:auto;border:1px solid #eee;border-radius:8px"></div>
+    <div style="display:flex;gap:6px;margin-top:8px"><button data-x style="flex:1">ביטול</button></div>`);
+  ov.firstElementChild.style.maxWidth = '640px';
+  const inp = ov.querySelector('#swQ'), box = ov.querySelector('#swRes');
+  const draw = () => {
+    const res = dockSearchResults(inp.value.trim()).filter(r => r.type !== 'kit' && r.cat !== 'cable' && r.cat !== 'spare').slice(0, 60);
+    box.innerHTML = res.length ? res.map(r => `<div class="crow" data-name="${jsq(r.name)}" data-key="${esc(r.key || '')}" style="cursor:pointer"><span class="badge" style="background:#534ab7">🔄</span>${imgCell(r.key, 28)}<span class="txt">${esc(r.name)}</span>${stockBadge(r.key)}</div>`).join('')
+      : '<p class="muted" style="padding:10px;font-size:12px">' + (inp.value.trim() ? 'לא נמצא — נסה מילה אחרת (למשל שם הדגם)' : 'הקלד כדי לחפש') + '</p>';
+  };
+  inp.oninput = draw; draw();
+  setTimeout(() => inp.focus(), 50);
+  ov.querySelector('[data-x]').onclick = () => ov.remove();
+  box.onclick = async e => {
+    const row = e.target.closest('.crow'); if (!row) return;
+    const name = row.dataset.name.replace(/\\'/g, "'"), key = row.dataset.key || '';
+    ov.remove();
+    const ok = await uiConfirm('להחליף ' + ids.length + ' מוקדים (' + cur + ') למוצר:\n' + name + '\n\nהמוקדים נשארים במקומם ומחוברים. בהצעת המחיר המוצר הישן מוחלף בחדש (כמות ומחיר מהמחירון), ונתוני הרמקול — רגישות, הספק, Ω ופיזור — עוברים לדגם החדש.', { okText: '🔄 החלף', cancelText: 'ביטול' });
+    if (!ok) return;
+    const r = nodesSwapProduct(ids, name, key);
+    if (!r || !r.n) { uiToast('המוקדים המסומנים הם כבר המוצר הזה — לא שונה דבר'); return; }
+    uiToast('🔄 ' + r.n + ' מוקדים הוחלפו ל-' + (shortModel(name) || name.slice(0, 30)) + ' · ההצעה עודכנה'
+      + (r.price == null || r.price === '' ? ' · ⚠ אין מחיר במחירון — קבע מחיר בהצעה' : '')
+      + (r.left.length ? ' · נשארו בהצעה ' + r.left.map(x => x.qty + '× ' + (shortModel(x.name) || x.name.slice(0, 20))).join(', ') : '')
+      + (r.cables ? ' · ' + r.cables + ' קווים נשארו מחוברים — בדוק עומס בטבלת החיווט' : ''), 8000);
+  };
+}
+window.multiSwapOpen = multiSwapOpen; window.nodesSwapProduct = nodesSwapProduct;
 function multiWinOpen() {
   if (!selMulti.size) return;
   let ov = document.getElementById('multiWin');
@@ -6806,6 +6901,7 @@ function multiWinRender() {
   const allNum = (k, w, ph) => `<input type="number" step="any" data-all="${k}" placeholder="${ph || 'לכולם'}" style="width:${w || 56}px;font-size:11px;padding:2px 3px;background:#fff8f0" onchange="multiSetAll('${k}',this.value);this.value=''">`;
   box.innerHTML = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="flex:1;font-size:14px">📋 ${ns.length} מוקדים מסומנים</b>
       ${ns.filter(n => !/סאב|\bsub\b/i.test(n.name)).length >= 2 ? '<button style="background:#0f6e56;color:#fff;font-weight:700" onclick="chainSelectedToAmp()" title="טבלת החיווט נפתחת עם המוקדים המסומנים ב״רמקולים ללא ערוץ״ — גוררים לערוצי המגבר">🔗 לטבלת החיווט</button>' : ''}
+      <button style="background:#534ab7;color:#fff;font-weight:700" onclick="multiSwapOpen()" title="מחליף את המוצר של כל המוקדים המסומנים — גם בהצעת המחיר וגם בטבלת החיווט. המוקדים נשארים במקומם ומחוברים">🔄 החלף מוצר</button>
       <button style="color:#c0392b" onclick="delNodes([...selMulti]).then(()=>multiWinClose())">🗑 מחק</button><button onclick="multiWinClose()">✕</button></div>
     <p class="muted" style="font-size:10.5px;margin:0 0 6px">שורה לכל מוקד; השורה הכתומה למעלה מחילה ערך על כולם. ערך ריק = ברירת המחדל מטבלת הנתונים (מוצג באפור). לחיצה על המספר ממרכזת את התכנית.</p>
     <div style="overflow:auto;max-height:52vh"><table style="width:100%;font-size:11px;border-collapse:collapse"><thead><tr style="background:#f3f1ec;position:sticky;top:0"><th>#</th><th style="text-align:right">מוקד</th><th>גובה מ׳</th><th>על גבי</th><th>פיזור H°</th><th>פיזור V°</th><th>רגישות dB</th><th>הספק W</th><th>Ω</th><th></th></tr>
