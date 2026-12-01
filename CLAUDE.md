@@ -257,3 +257,7 @@ here is the seed), ERP write-back. Use .claude/skills/spec-harvester when adding
 - **התקלה:** `applySharedMode()` שם `body.shared` על כל מי שאינו הבעלים, וה-CSS ב-`src/index.template.html` הסתיר `[onclick*='sendOffer']` לכל `body.shared` — כלומר אדמין ומנהל פרויקטים לא ראו שום כפתור שליחה, אף שהשרת (`canErpOffers`) כבר הרשה להם.
 - **התיקון:** `applySharedMode()` מוסיף `body.erpoffers` כש-`AUTH.user.canErpOffers` (מגיע מ-`publicUser`), וה-CSS מסתיר רק ב-`body.shared:not(.erpoffers)`.
 - כלל: הרשאה שנקבעת בשרת חייבת להיבדק גם מול הסתרות ה-CSS של `body.shared` — כפתור חדש עם הרשאה לפי תפקיד לא יוסתר שם באופן גורף.
+
+## בלי שאלת "מה הועלה?" בהעלאת תכנית (1.12.2026)
+- `fxAfterUpload()` (src/lighting.js) כבר לא שואל בסאונד / וידאו / הכל אם זו תכנית תאורה — כל תחום הוא סביבת עבודה נפרדת, ותכנית שעולה שייכת לתחום הפעיל.
+- שאלת המבט ("💡 איזה מבט זה?" — חזית / תכנית / חתך) והסריקה של פנסים וטראסים נשארות בלשונית התאורה בלבד.

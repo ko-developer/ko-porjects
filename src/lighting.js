@@ -198,15 +198,9 @@ function sheetView() { const sh = typeof curSheet === 'function' ? curSheet(P) :
 function sheetIsElevation() { return sheetView() === 'front' || sheetView() === 'side'; }
 function sheetSetView(v) { const sh = curSheet(P); if (!sh) return; sh.view = v && v !== 'plan' ? v : undefined; save(); render(); }
 function fxAfterUpload() {
-  if (P.layer !== 'light') {   /* בשכבת סאונד: שאלה קצרה — אולי זו תכנית תאורה (חזית / צילום במה) שצריך לסרוק */
-    const ov = uiModal(`<b style="font-size:14px">מה הועלה?</b>
-      <div style="display:grid;gap:6px;margin:10px 0">
-        <button data-v="light" style="text-align:right;padding:9px 12px;background:#fff4e0"><b>💡 תכנית / צילום תאורה</b> — מעבר לשכבת תאורה, בחירת מבט וסריקה אוטומטית של פנסים, טראסים ומסכים</button>
-        <button data-v="audio" style="text-align:right;padding:9px 12px"><b>🔊 תכנית העמדה לסאונד</b> — כרגיל</button></div>`);
-    ov.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { ov.remove(); if (b.dataset.v === 'light') { setLayer('light'); setTimeout(fxAfterUpload, 150); } });
-    ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
-    return;
-  }
+  /* כל תחום הוא סביבת עבודה נפרדת: תכנית שעולה בסאונד / וידאו / הכל היא תכנית של התחום הזה — בלי לשאול "מה הועלה?".
+     שאלת המבט (חזית / תכנית / חתך) והסריקה של פנסים וטראסים שייכות ללשונית התאורה בלבד */
+  if (P.layer !== 'light') return;
   const ov = uiModal(`<b style="font-size:14px">💡 איזה מבט זה?</b>
     <p class="muted" style="font-size:11.5px;margin:4px 0 10px">אחרי הבחירה התכנית נסרקת אוטומטית: כל מה שנראה כמוצר — פנסים, טראסים, מסכים — מסומן, ואתה משייך אחר כך. בחזית ציר הגובה הוא למעלה-למטה.</p>
     <div style="display:grid;gap:6px">
