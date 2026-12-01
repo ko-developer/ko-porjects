@@ -215,44 +215,70 @@ function wizStepHTML(s) {
     const freeRooms = wizSketchRoomsFree();
     /* יש הצעה שמחכה לתשובה (או שהיא מחושבת עכשיו): קודם השאלה "להתחיל מזה?", בלי שאר הטופס מסביב */
     if (WIZ.ocrBusy || (P.zones || []).some(zz => zz.prop)) return `<h4>סימון אזור סאונד</h4>${wizPropHTML()}`;
+    /* אורי (1.12.2026): "החלק הזה באשף עמוס ולא ברור — תסדר אותו טוב יותר, ושדה התכלית ועוצמת היעד הם חלק מאותו שדה".
+       שלושה חלקים ברורים: (1) האזורים שסומנו; (2) כרטיס אחד לאזור הנבחר — שם, תכלית + עוצמה באותה שורה, מקורות;
+       (3) הוספת אזור — שני כפתורים, והזיהוי האוטומטי / האימון מקופלים. בלי אזור עדיין — הציור הוא הפעולה הראשית */
+    const has = (P.zones || []).length > 0, fill = !!window.__roomFill;
+    const lbl = (t, req) => `<label style="font-size:12px;font-weight:700;display:block;margin:8px 0 3px">${t}${req ? ' <span style="color:#c1121f">(חובה)</span>' : ''}</label>`;
+    const addRow = `<div style="display:flex;gap:6px;margin-bottom:7px">
+      <button class="${has ? 'sec' : 'big'}" style="flex:1;margin:0" onclick="wizDrawZone()" title="ניקור נקודות סביב האזור על התכנית; לחיצה על הנקודה הראשונה סוגרת">➕ צייר אזור</button>
+      <button class="${has ? 'sec' : 'big'}" style="flex:1;margin:0;${fill ? 'background:#ff8a00;color:#fff;font-weight:700;border-color:#ff8a00' : has ? '' : 'background:#534ab7'}" onclick="roomFillMode()" title="לחיצה בתוך חדר — האזור מתמלא עד הקירות">🪄 ${fill ? 'לחץ בתוך חדר… (סיום)' : 'מלא חדר בלחיצה'}</button></div>
+    ${window.__roomFill ? `<div class="hint" style="margin:-2px 0 6px;line-height:1.6">${wizSketchOnly() ? 'בשרטוט: החדר הסגור שלחצת בתוכו הופך לאזור בגבולות הקירות.' : 'מבוסס על הקירות העבים בלבד (קווי מידה, ריהוט וטקסט לא עוצרים).'} לחיצה בתוך אזור קיים מחליפה אותו.<br>
+      <b>המילוי ברח למקום פתוח?</b> צייר <b>קיר וירטואלי</b> איפה שהאזור צריך להיגמר — <b>Shift + גרירה</b> על התכנית, או <a href="#" onclick="window.__vwMode=!window.__vwMode;wizRender();return false" style="${window.__vwMode ? 'font-weight:800;color:#7b2cbf' : ''}">${window.__vwMode ? '✏ מצב קיר פעיל (לחץ לביטול)' : '✏ מצב קיר'}</a> — ואז לחץ שוב בתוך החדר.
+      ${(P.virtWalls || []).length ? `<a href="#" onclick="vwUndo();return false">↶ בטל קיר אחרון</a> (${P.virtWalls.length})` : ''}</div>` : ''}`;
+    const autoBtn = '<button class="sec" onclick="wizAutoPropose(true)">🧩 סמן לי אזורים אוטומטית והצג לאישור (בלי AI)</button>';
+    const more = `<details ${WIZ.zoneMore ? 'open' : ''} ontoggle="WIZ.zoneMore=this.open" style="margin-top:4px"><summary style="cursor:pointer;font-size:12px;color:#6b6257;padding:5px 0">${has ? '🧩 זיהוי אזורים אוטומטי ואימון' : 'עוד דרכים לזהות אזורים'}</summary><div style="padding-top:6px">
+      ${has ? autoBtn : ''}
+      <button class="sec" onclick="wizOcrZones()" title="קורא את המילים שעל השרטוט (OCR מקומי, בלי AI), מסמן אזורים מוצעים לפי הקירות והכיתובים — ואתה מאשר כל אחד">🔤 קרא את הכיתובים ומצא אזורים (OCR)</button>
+      <button class="sec" onclick="ptPartition()" title="חלוקה אוטומטית של החלל לאזורים לפי הקירות והכיתובים (אחרי קריאת הכיתובים)">🧩 חלק את כל החלל לאזורים</button>
+      <button class="sec" onclick="autoZonesAI()" style="font-size:11px">🤖 זיהוי בעזרת AI בתשלום (צורך טוקנים)</button>
+      ${typeof ztCur === 'function' && (P.hasBg || P.bg) && (P.zones || []).length ? (() => { const ex = ztCur(), dirty = typeof ztDirty === 'function' && ztDirty(); return `<button class="sec" style="${dirty ? 'background:#c9502e;color:#fff;font-weight:800;border-color:#c9502e' : ex ? 'color:#0f6e56' : ''}" onclick="ztSave()" title="החלוקה שעל המסך נשמרת כדוגמה לאימון הזיהוי האוטומטי">${ex ? (dirty ? '🎓 עדכן אימון — החלוקה השתנתה מאז השמירה' : '✓ נשמר לאימון · לחץ לעדכון') : '🎓 שמור חלוקה זו לאימון'}</button>`; })() : ''}
+    </div></details>`;
+    if (!z) return `
+    <h4>סימון אזור סאונד</h4>
+    <p class="hint" style="margin-bottom:7px">סמן את האזור הראשון על התכנית:</p>
+    ${freeRooms.length ? `<button class="big" style="background:#0f6e56" onclick="wizZonesFromSketch()" title="כל חדר סגור בשרטוט שעדיין אין עליו אזור הופך לאזור בגבולות הקירות">⬜ ${freeRooms.length === 1 ? 'החדר המשורטט → אזור בלחיצה אחת' : freeRooms.length + ' חדרים משורטטים → אזורים בלחיצה אחת'}</button>` : ''}
+    <input id="wizZName" placeholder="שם האזור (למשל: מסעדה / רחבה)">
+    ${addRow}
+    ${autoBtn}
+    ${wizPropHTML()}
+    ${more}`;
+    const customUse = z.usage && !usages2.includes(z.usage);
     return `
     <h4>סימון אזור סאונד</h4>
     ${freeRooms.length ? `<button class="big" style="background:#0f6e56" onclick="wizZonesFromSketch()" title="כל חדר סגור בשרטוט שעדיין אין עליו אזור הופך לאזור בגבולות הקירות">⬜ ${freeRooms.length === 1 ? 'החדר המשורטט → אזור בלחיצה אחת' : freeRooms.length + ' חדרים משורטטים → אזורים בלחיצה אחת'}</button>` : ''}
     ${(P.zones || []).map(zz => `<button class="sec ${zz.id === (WIZ.zid || (P.zones[0] || {}).id) ? 'done' : ''}" style="border-inline-start:6px solid ${zColor(zz)}" onclick="WIZ.zid='${zz.id}';selZone='${zz.id}';render();wizRender()">🗺 ${esc(zz.name)} · ${zoneAreaM(zz).toFixed(0)} מ"ר${zz.usage ? ' · ' + esc(zz.usage) : ''}${typeof zoneSPL === 'function' && zoneSPL(zz) ? ' · ' + zoneSPL(zz) + 'dB' : ''}</button>`).join('')}
-    ${typeof ztCur === 'function' && (P.hasBg || P.bg) && (P.zones || []).length ? (() => { const ex = ztCur(), dirty = typeof ztDirty === 'function' && ztDirty(); return `<button class="sec" style="${dirty ? 'background:#c9502e;color:#fff;font-weight:800;border-color:#c9502e' : ex ? 'color:#0f6e56' : ''}" onclick="ztSave()" title="החלוקה שעל המסך נשמרת כדוגמה לאימון הזיהוי האוטומטי">${ex ? (dirty ? '🎓 עדכן אימון — החלוקה השתנתה מאז השמירה' : '✓ נשמר לאימון · לחץ לעדכון') : '🎓 שמור חלוקה זו לאימון'}</button>`; })() : ''}
-    ${z ? `<label style="font-size:12px;font-weight:700;display:block;margin:6px 0 2px">✏ שם האזור הנבחר</label>
-    <input id="wizZName" value="${esc(z.name)}" placeholder="שם האזור (למשל: מסעדה / רחבה)" onchange="zoneRename('${z.id}',this.value)" onkeydown="if(event.key==='Enter'){this.blur()}" title="השם מתעדכן ברשימה, בתווית שעל התכנית, בהצעה ובארון הריכוז">` : `<input id="wizZName" placeholder="שם האזור הבא (למשל: מסעדה / רחבה)">`}
-    ${z ? `<label style="font-size:12px;font-weight:700;display:block;margin:6px 0 2px">🎯 מה עושים ב"${esc(z.name)}"? <span style="color:#c1121f">(חובה)</span></label>
-    <select id="wizUse" style="${z.usage ? '' : 'border:1.5px solid #c1121f'}" onchange="setZoneField('${z.id}','usage',this.value);wizRender()">
-      <option value="">— תכלית —</option>
-      ${usages2.map(u => `<option ${z.usage === u ? 'selected' : ''} value="${u}">${u}${typeof USAGE_SPL !== 'undefined' && USAGE_SPL[u] ? ' · מוצע ' + USAGE_SPL[u] + 'dB' : ''}</option>`).join('')}
-      <option value="אחר" ${z.usage && !usages2.includes(z.usage) ? 'selected' : ''}>אחר…</option>
-    </select>
-    ${z.usage && !usages2.includes(z.usage) ? `<input value="${esc(z.usage === 'אחר' ? '' : z.usage)}" placeholder="תאר מה עושים באזור (למשל: אולם אירועים)" onchange="setZoneField('${z.id}','usage',this.value.trim()||'אחר');wizRender()">` : ''}
-    <label style="font-size:12px;font-weight:700;display:block;margin:6px 0 2px">🔊 עוצמה יעד (dB) — מוצע לפי התכלית, אפשר לשנות</label>
-    <input type="number" min="60" max="130" step="1" value="${typeof zoneSPL === 'function' && zoneSPL(z) ? zoneSPL(z) : ''}" placeholder="למשל 90" onchange="setZoneField('${z.id}','spl',+this.value||0);wizRender()">` : ''}
-    ${z ? `<label style="font-size:12px;font-weight:700;display:block;margin:8px 0 3px">🎚 מה מנגן באזור? <span style="color:#c1121f">(חובה)</span> — קובע מיקסר / כרטיס קול / פרוססור</label>
-    ${(() => { const others = wizSrcZones(z); if (!others.length) return ''; wizSyncSources(z); const from = wizSharedFrom(z); const lbl = k => (SOURCES.find(s => s[0] === k) || [k, k])[1].replace(/^\S+\s/, '');
+    <div style="background:#faf8f4;border:1px solid #e3ded3;border-inline-start:5px solid ${zColor(z)};border-radius:10px;padding:4px 10px 8px;margin:2px 0 4px">
+      ${lbl('✏ שם האזור')}
+      <input id="wizZName" style="margin:0" value="${esc(z.name)}" placeholder="שם האזור (למשל: מסעדה / רחבה)" onchange="zoneRename('${z.id}',this.value)" onkeydown="if(event.key==='Enter'){this.blur()}" title="השם מתעדכן ברשימה, בתווית שעל התכנית, בהצעה ובארון הריכוז">
+      ${lbl('🎯 תכלית ועוצמת יעד', true)}
+      <div style="display:flex;gap:6px;align-items:center">
+        <select id="wizUse" style="flex:1;width:auto;min-width:0;margin:0;${z.usage ? '' : 'border:1.5px solid #c1121f'}" onchange="setZoneField('${z.id}','usage',this.value);wizRender()">
+          <option value="">— מה עושים באזור? —</option>
+          ${usages2.map(u => `<option ${z.usage === u ? 'selected' : ''} value="${u}">${u}</option>`).join('')}
+          <option value="אחר" ${customUse ? 'selected' : ''}>אחר…</option>
+        </select>
+        <input type="number" min="60" max="130" step="1" style="width:68px;flex:none;margin:0;text-align:center;font-weight:700" value="${typeof zoneSPL === 'function' && zoneSPL(z) ? zoneSPL(z) : ''}" placeholder="dB" title="עוצמת היעד מוצעת לפי התכלית — אפשר לשנות" onchange="setZoneField('${z.id}','spl',+this.value||0);wizRender()">
+        <span style="font-size:12px;color:#6b6257;flex:none">dB</span>
+      </div>
+      ${customUse ? `<input style="margin:6px 0 0" value="${esc(z.usage === 'אחר' ? '' : z.usage)}" placeholder="תאר מה עושים באזור (למשל: אולם אירועים)" onchange="setZoneField('${z.id}','usage',this.value.trim()||'אחר');wizRender()">` : ''}
+      ${lbl('🎚 מה מנגן באזור?', true)}
+      ${(() => { const others = wizSrcZones(z); if (!others.length) return ''; wizSyncSources(z); const from = wizSharedFrom(z); const lbl = k => (SOURCES.find(s => s[0] === k) || [k, k])[1].replace(/^\S+\s/, '');
       return `<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:6px">
         ${others.map(o => `<button class="sec" style="margin:0;text-align:right;${from === o ? 'background:#efecfd;border-color:#6c5ce7;color:#4b3fb8;font-weight:700' : ''}" onclick="wizSrcShare('${z.id}','${o.id}')">${from === o ? '◉' : '○'} 🔗 אותם מקורות כמו "${esc(o.name)}" — ${esc((o.sources || []).map(lbl).join(', '))}</button>`).join('')}
         <button class="sec" style="margin:0;text-align:right;${!from ? 'background:#eef7f1;border-color:#0f6e56;color:#0f6e56;font-weight:700' : ''}" onclick="wizSrcShare('${z.id}','')">${!from ? '◉' : '○'} 🎛 מקורות משלו לאזור הזה</button>
         ${from ? `<p class="hint" style="margin:0 0 2px">לכל מקור בנפרד: 🔗 <b>משותף</b> = אותו מוקד ואותה כניסה כמו ב"${esc(from.name)}" · ✓ <b>נפרד</b> = מופע משלו ל"${esc(z.name)}" (מוקד וכניסה נוספים) · לחיצה מסובבת</p>` : ''}
       </div>`; })()}
-    ${(() => {
+      ${(() => {
       const from = wizSharedFrom(z), sh = from ? (from.sources || []) : [];
       const chip = ([k, l]) => { const st = wizSrcState(z, k), inOrigin = sh.includes(k); return `<button class="sec" title="${from && inOrigin ? 'לחיצה: משותף → נפרד לאזור → כבוי' : ''}" style="width:auto;flex:0 0 auto;margin:0;padding:5px 9px;font-size:11.5px;${st === 'shared' ? 'background:#efecfd;border-color:#c9c0f5;color:#4b3fb8;font-weight:700' : st === 'own' ? 'background:#eef7f1;border-color:#0f6e56;color:#0f6e56;font-weight:700' : ''}" onclick="wizSrcToggle('${z.id}','${k}')">${st === 'shared' ? '🔗 משותף · ' : st === 'own' ? (from && inOrigin ? '✓ נפרד · ' : '✓ ') : ''}${l}</button>`; };
       return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px">${SOURCES.map(chip).join('')}</div>${wizSourcePlacesHTML(z)}`; })()}
-    ${(() => { const nd = sourceNeeds(z); return nd.length ? `<p class="hint" style="margin:-2px 0 8px;color:#0f6e56">נדרש בארון: ${esc(nd.join(' · '))}</p>` : ''; })()}` : ''}
-    <button class="big" onclick="wizDrawZone()">➕ ${(P.zones || []).length ? 'צייר אזור נוסף' : 'צייר אזור'} — ניקור נקודות על התכנית</button>
-    <button class="big" style="background:${window.__roomFill ? '#ff8a00' : '#534ab7'}" onclick="roomFillMode()">🪄 ${window.__roomFill ? 'לחץ בתוך חדר… (לחיצה כאן = סיום)' : 'לחץ בתוך חדר — האזור מתמלא עד הקירות'}</button>
-    ${window.__roomFill ? `<div class="hint" style="margin:-2px 0 6px;line-height:1.6">${wizSketchOnly() ? 'בשרטוט: החדר הסגור שלחצת בתוכו הופך לאזור בגבולות הקירות.' : 'מבוסס על הקירות העבים בלבד (קווי מידה, ריהוט וטקסט לא עוצרים).'} לחיצה בתוך אזור קיים מחליפה אותו.<br>
-      <b>המילוי ברח למקום פתוח?</b> צייר <b>קיר וירטואלי</b> איפה שהאזור צריך להיגמר — <b>Shift + גרירה</b> על התכנית, או <a href="#" onclick="window.__vwMode=!window.__vwMode;wizRender();return false" style="${window.__vwMode ? 'font-weight:800;color:#7b2cbf' : ''}">${window.__vwMode ? '✏ מצב קיר פעיל (לחץ לביטול)' : '✏ מצב קיר'}</a> — ואז לחץ שוב בתוך החדר.
-      ${(P.virtWalls || []).length ? `<a href="#" onclick="vwUndo();return false">↶ בטל קיר אחרון</a> (${P.virtWalls.length})` : ''}</div>` : ''}
-    <button class="sec" onclick="wizAutoPropose(true)">🧩 סמן לי אזורים אוטומטית והצג לאישור (בלי AI)</button>
-    <button class="sec" onclick="autoZonesAI()" style="font-size:11px">🤖 זיהוי בעזרת AI בתשלום (צורך טוקנים)</button>
-    <button class="sec" onclick="wizOcrZones()" title="קורא את המילים שעל השרטוט (OCR מקומי, בלי AI), מסמן אזורים מוצעים לפי הקירות והכיתובים — ואתה מאשר כל אחד">🔤 קרא את הכיתובים ומצא אזורים (OCR)</button>
+      ${(() => { const nd = sourceNeeds(z); return nd.length ? `<p class="hint" style="margin:-2px 0 8px;color:#0f6e56">נדרש בארון: ${esc(nd.join(' · '))}</p>` : ''; })()}
+    </div>
+    ${lbl('אזור נוסף')}
+    ${addRow}
     ${wizPropHTML()}
-    <button class="sec" onclick="ptPartition()" title="חלוקה אוטומטית של החלל לאזורים לפי הקירות והכיתובים (אחרי קריאת הכיתובים)">🧩 חלק את כל החלל לאזורים</button>`;
+    ${more}`;
   }
   if (k === 'sys') {
     if (!z) return '<p class="hint">קודם סמן אזור בשלב הקודם.</p>';

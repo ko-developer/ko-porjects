@@ -7386,4 +7386,16 @@
 "📏 הקלד את קנה המידה":"📏 Enter the scale",
 "או מדוד # נקודות על התכנית":"Or measure # points on the plan",
 "⚠ רוחב התכנית יוצא":"⚠ The plan width comes out",
-"בדוק את קנה המידה; לחיצה נוספת על ״הבא״ ממשיכה בכל זאת":"Check the scale; clicking \"Next\" again will continue anyway"}
+"בדוק את קנה המידה; לחיצה נוספת על ״הבא״ ממשיכה בכל זאת":"Check the scale; clicking \"Next\" again will continue anyway",
+"ניקור נקודות סביב האזור על התכנית; לחיצה על הנקודה הראשונה סוגרת":"Click points around the zone on the plan; clicking the first point closes it",
+"לחיצה בתוך חדר":"Click inside a room",
+"עוצמת היעד מוצעת לפי התכלית":"Target level is suggested based on purpose",
+"אפשר לשנות":"Can be changed",
+"➕ צייר אזור":"➕ Draw zone",
+"מלא חדר בלחיצה":"Fill room with a click",
+"🧩 זיהוי אזורים אוטומטי ואימון":"🧩 Automatic zone detection and training",
+"עוד דרכים לזהות אזורים":"More ways to detect zones",
+"סמן את האזור הראשון על התכנית":"Mark the first zone on the plan",
+"✏ שם האזור":"✏ Zone name",
+"🎯 תכלית ועוצמת יעד":"🎯 Purpose and target level",
+"אזור נוסף":"Additional zone"}
