@@ -3069,6 +3069,9 @@ window.shareDialog = shareDialog; window.authLogout = authLogout;
 function applySharedMode() {
   if (!AUTH || !AUTH.user || AUTH.user.role === 'owner') return;
   document.body.classList.add('shared');
+  /* מי שמורשה ליצור הצעות ב-ERP (אדמין / מנהל פרויקטים / מי שהותר לו ב-/admin) רואה את כפתורי "שלח הצעה ל-ERP" בדיוק כמו הבעלים —
+     בלי הסימון הזה ה-CSS של body.shared הסתיר אותם מכל מי שאינו הבעלים, גם כשהשרת כבר הרשה */
+  if (AUTH.user.canErpOffers) document.body.classList.add('erpoffers');
   /* לפי data-guest-hide* ולא לפי הטקסט: באנגלית שכבת התרגום כבר החליפה אותו (src/i18n.js). הטקסט נשאר גיבוי לכפתורים ישנים */
   document.querySelectorAll('header [data-guest-hide-menu]').forEach(b => { b.parentElement.style.display = 'none'; });
   document.querySelectorAll('header [data-guest-hide]').forEach(b => { b.style.display = 'none'; });
