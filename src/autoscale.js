@@ -943,11 +943,26 @@ function asRatioFieldHTML() {
     ${pdfMm ? `<span class="muted">גיליון ${pdfMm} מ״מ (מה-PDF)</span>` : `<span>גיליון:</span><select id="asSheetSel" style="width:auto;padding:3px;font-size:12px" onchange="document.getElementById('asSheetMm').style.display=this.value==='0'?'':'none'">${asSheets().map(([n, mm]) => `<option value="${mm}" ${sheet === mm ? 'selected' : ''}>${n} (${mm} מ״מ)</option>`).join('')}<option value="0" ${custom ? 'selected' : ''}>אחר…</option></select><input id="asSheetMm" type="number" placeholder="רוחב מ״מ" value="${custom ? sheet : ''}" style="width:72px;padding:3px 5px;margin:0;font-size:12px;${custom ? '' : 'display:none'}">`}
     <button onclick="asApplyRatioField(this)" style="padding:4px 10px">החל</button>${srcTxt ? '<span class="muted" style="font-size:10.5px">' + srcTxt + '</span>' : ''}</div>`;
 }
+/* שדה קנה המידה של האשף — רק מה שצריך: שורת מצב אחת (מחפש / נמצא / בחר / לא נמצא), השדה, וגודל הגיליון כשהוא לא ידוע מה-PDF.
+   בלי כפתור "החל" (ה"הבא" של האשף מחיל — wizCalNext), בלי כפתור OCR ובלי מקור הערך. מה שהוקלד נשמר ב-WIZ.ratioTyped כדי שרינדור חוזר לא ימחק אותו */
+function asWizScaleHTML() {
+  const r = P.autoScale || {}, pdfMm = r.pageMm ? r.pageMm[0] : null, sheet = r.sheetMm || (pdfMm ? null : 420), custom = !!(sheet && !asSheets().some(([, mm]) => mm === sheet));
+  const W = typeof WIZ !== 'undefined' && WIZ ? WIZ : {}, fd = r.find;
+  const shown = W.ratioTyped != null ? W.ratioTyped : (r.ratio || (P.scale ? asDerivedRatio() : ''));
+  let st = '';
+  if (W.scaleWait || (window.__asFind && window.__asFind === P.curSheet)) st = '<div style="font-size:11.5px;margin:0 0 6px;font-weight:700;color:#4b3fb8">🔎 מחפש את קנה המידה שכתוב בתכנית — כמה שניות…</div>';
+  else if (fd && (fd.state === 'found' || fd.state === 'multi')) st = asFindLineHTML();
+  else if (fd && fd.state === 'none' && !P.scale) st = '<div style="font-size:11.5px;margin:0 0 6px;color:#8a5a00">לא נמצא קנה מידה כתוב בתכנית</div>';
+  return st + `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 8px;font-size:13px"><b>קנה מידה בשרטוט:</b><span style="direction:ltr;display:inline-flex;align-items:center;gap:4px;font-weight:700;font-size:15px">1 : <input id="asRatioIn" type="number" min="1" max="5000" value="${shown || ''}" placeholder="50" style="width:84px;padding:6px 8px;margin:0;font-size:15px;font-weight:700" oninput="if(typeof WIZ!=='undefined'&&WIZ)WIZ.ratioTyped=this.value" onkeydown="if(event.key==='Enter')wizNext()"></span>
+    ${pdfMm ? '' : `<span>גיליון:</span><select id="asSheetSel" style="width:auto;padding:4px;font-size:12px" onchange="if(typeof WIZ!=='undefined'&&WIZ)WIZ.sheetTouched=true;document.getElementById('asSheetMm').style.display=this.value==='0'?'':'none'">${asSheets().map(([n, mm]) => `<option value="${mm}" ${sheet === mm ? 'selected' : ''}>${n} (${mm} מ״מ)</option>`).join('')}<option value="0" ${custom ? 'selected' : ''}>אחר…</option></select><input id="asSheetMm" type="number" placeholder="רוחב מ״מ" value="${custom ? sheet : ''}" oninput="if(typeof WIZ!=='undefined'&&WIZ)WIZ.sheetTouched=true" style="width:72px;padding:3px 5px;margin:0;font-size:12px;${custom ? '' : 'display:none'}">`}</div>`;
+}
+window.asWizScaleHTML = asWizScaleHTML;
 function asApplyRatioN(n, mm, src, quiet) {
   if (!(n > 0)) return;
   const r = P.autoScale || {}; if (!(mm > 0)) mm = asSheetMm();
   const pxPerM = (P.bgW || 1400) / (mm / 1000 * n);
   const r2 = { ...r, ratio: n, ratioSrc: src || 'user', sheetMm: r.pageMm ? undefined : mm, unitPerM: null, chain: null, conf: 'medium', method: 'ratio', dev: null, marks: [], note: 'לפי 1:' + n + (src === 'ocr' ? ' שנקרא מהתכנית' : '') + ' ורוחב גיליון ' + mm + ' מ״מ' + (r.pageMm ? ' (מה-PDF)' : ' — בהנחה שהתמונה היא הגיליון המלא; אם ההדפסה הותאמה לדף, אמת לפי מידה מסומנת') };
+  if (typeof WIZ !== 'undefined' && WIZ) { WIZ.ratioTyped = null; WIZ.sheetTouched = false; }   /* השדה באשף חוזר להציג את הערך שהוחל */
   P.calSrc = ''; asApply(r2, pxPerM, 'ratio', true);
   if (!quiet) uiToast((src === 'ocr' ? '📐 קנה מידה 1:' + n + ' נקרא מהתכנית והוחל' : '✓ הוחל 1:' + n) + ' — 1 מ׳ = ' + pxPerM.toFixed(1) + 'px · אמת לפי מידה בשרטוט אם אפשר', 6000);
 }

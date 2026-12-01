@@ -194,21 +194,21 @@ function wizStepHTML(s) {
     <button class="sec" onclick="WIZ.open=false;wizRender();sketchStart()" title="קירות, דלתות ואובייקטים חופשיים על הקנבס (האשף נסגר בינתיים; ⚡ אשף מחזיר אותו)">✏️ שרטט תכנית — קירות ואובייקטים</button>
     <button class="sec" onclick="wizNewProject()">🗂 התחל פרויקט חדש נקי</button>`;
   if (k === 'cal') {
+    /* אורי (1.12.2026): "החלק הזה באשף מאוד מבלבל — הזנתי את הקנה מידה ולחצתי המשך, ויש פה מלא כפתורים זמינים וכל מני מידע לא רלוונטי".
+       שלב אחד, פעולה אחת: שדה קנה המידה ו"הבא". "הבא" מחיל את מה שהוקלד, מאשר את הכיול וממשיך (wizCalNext) —
+       בלי "החל", בלי "כיול לא מאושר" ובלי כפתור אישור נפרד. כיול בשתי נקודות וחיתוך נשארים כפעולות משנה */
     const curW = P.scale ? P.bgW * P.scale : 0;
     const odd = curW && (curW < 4 || curW > 200);
     return `
     <h4>כיול קנה מידה</h4>
-    ${WIZ.scaleWait ? '<p class="hint" style="color:#8a5a00;font-weight:700">🔎 מחפש את קנה המידה שכתוב בתכנית — כמה שניות. אם יימצא, הוא יוזן לבד ונמשיך ישר לאזורים.</p>' : ''}
-    <button class="sec" onclick="cropStart()">✂️ חתוך את התכנית — סמן את החלק הרלוונטי</button>
-    ${typeof asSummaryHTML === 'function' ? asSummaryHTML() : ''}
-    ${!P.autoScale && typeof asStepButtonsHTML === 'function' ? asStepButtonsHTML() : ''}
-    ${P.scale ? `<div class="kpi" style="margin-bottom:7px"><div style="background:${P.calOk ? '#eef7f1' : '#fdf3e6'};outline:2px solid ${P.calOk ? '#0f6e56' : '#c96a13'}">
-        <b style="color:${P.calOk ? '#0f6e56' : '#c96a13'}">${P.calOk ? '✓ מכויל ומאושר' : '⏳ כיול לא מאושר'}</b><small>1 מ׳ = ${(1 / P.scale).toFixed(1)}px · רוחב התכנית ${curW.toFixed(1)} מ׳${P.calLine ? ' · 📏 קו ייחוס על התכנית' : ''}</small></div></div>
-      ${odd ? `<p class="hint" style="color:#c1121f;font-weight:700">⚠ רוחב תכנית של ${curW.toFixed(1)} מ׳ אינו סביר — כייל מחדש לפני שממשיכים.</p>` : ''}
-      ${!P.calOk ? `<p class="hint">📏 קו הייחוס הסגול מוצג על התכנית ברוחב המלא + סרגל 5 מ׳. השווה מול שולחן (~0.8 מ׳), דלת (~0.9 מ׳) או מידה מודפסת — ורק אז אשר.</p>
-        <button class="big" style="background:#0f6e56" onclick="wizCalConfirm()">✓ הכיול נכון — אשר והמשך</button>` : ''}`
-      : `<p class="hint">כייל בשתי לחיצות על מידה ידועה בתכנית — קיר, פתח או מידה מודפסת (מידות בתכנית בנייה בד"כ במ״מ: 23700 = 23.7 מ׳).</p>`}
-    <button class="big" onclick="calMode={pts:[]};render()">📏 בצע כיול ידני — לחץ על 2 נקודות שהמרחק ביניהן ידוע</button>`;
+    ${typeof asWizScaleHTML === 'function' ? asWizScaleHTML() : ''}
+    ${odd ? `<p class="hint" style="color:#c1121f;font-weight:700">⚠ לפי קנה המידה הזה רוחב התכנית ${curW.toFixed(1)} מ׳ — לא סביר. בדוק את המספר.</p>`
+      : P.scale ? `<p class="hint" style="color:#0f6e56;font-weight:700">✓ רוחב התכנית: ${curW.toFixed(1)} מ׳ — לחץ ״הבא״</p>`
+      : (WIZ.scaleWait ? '' : '<p class="hint">הקלד את קנה המידה שכתוב בתכנית ולחץ ״הבא״.</p>')}
+    <div style="display:flex;gap:6px;margin-top:12px">
+      <button class="sec" style="flex:1;margin:0" onclick="calMode={pts:[]};render()" title="לתכנית בלי קנה מידה כתוב: לחץ על 2 נקודות שהמרחק ביניהן ידוע — קיר, פתח או מידה מודפסת">📏 אין קנה מידה? מדוד 2 נקודות</button>
+      <button class="sec" style="flex:1;margin:0" onclick="cropStart()" title="סמן את החלק הרלוונטי בתכנית">✂️ חתוך תכנית</button>
+    </div>`;
   }
   if (k === 'zone') {
     const usages2 = typeof USAGES !== 'undefined' ? USAGES : [];
@@ -460,6 +460,25 @@ function wizSrcToggle(zid, k) {
   wizPlaceSources(z);
   save(); render(); wizRender();
 }
+/* "הבא" בשלב הכיול = החלה + אישור: מה שהוקלד בשדה מוחל (אם הוקלד משהו חדש, או שאין עדיין כיול), הכיול מאושר וממשיכים.
+   מחזיר false כשאין עם מה להמשיך. כיול ידני קיים לא נדרס אלא אם המשתמש הקליד מספר בעצמו */
+function wizCalNext() {
+  const q = id => document.querySelector('#wiz #' + id);
+  const n = +((q('asRatioIn') || {}).value), r = P.autoScale || {};
+  let mm = r.pageMm ? r.pageMm[0] : null;
+  if (!mm) { const sel = q('asSheetSel'), inp = q('asSheetMm'); mm = sel && +sel.value > 0 ? +sel.value : +((inp || {}).value); }
+  const typed = WIZ.ratioTyped != null || WIZ.sheetTouched;
+  if (n > 0 && (typed || !P.scale)) {
+    if (!(mm > 0)) { uiToast('בחר גיליון או הקלד את רוחב הדף במ״מ'); return false; }
+    WIZ.ratioTyped = null; WIZ.sheetTouched = false;
+    asApplyRatioN(n, mm, 'user', true);
+  }
+  if (!P.scale) { uiToast('📏 הקלד את קנה המידה (למשל 50), או מדוד 2 נקודות על התכנית'); const el = q('asRatioIn'); if (el) el.focus(); return false; }
+  const w = P.bgW * P.scale;
+  if ((w < 4 || w > 200) && WIZ.oddAck !== P.scale) { WIZ.oddAck = P.scale; wizRender(); uiToast('⚠ רוחב התכנית יוצא ' + w.toFixed(1) + ' מ׳ — לא סביר. בדוק את קנה המידה; לחיצה נוספת על ״הבא״ ממשיכה בכל זאת', 8000); return false; }
+  P.calOk = 1; if (!P.calSrc) P.calSrc = 'manual'; save();
+  return true;
+}
 function wizCalConfirm() {
   if (!P.scale) { uiToast('כייל קודם'); return; }
   P.calOk = 1; if (!P.calSrc) P.calSrc = 'manual'; save();
@@ -598,7 +617,7 @@ function wizGo(i) {
 /* שלב יישור התכניות מדולג אוטומטית כשיש תכנית אחת */
 function wizPrev() { let i = Math.max(0, WIZ.step - 1); if (WIZ_STEPS[i][0] === 'align' && !wizMultiSheet()) i = Math.max(0, i - 1); if (WIZ_STEPS[i][0] === 'cal' && wizSketchOnly()) i = Math.max(0, i - 1); WIZ.step = i; wizRender(); }
 function wizNext() {
-  if (WIZ.step === WS('cal') && P.scale && !P.calOk && (P.hasBg || P.hasPdf || P.bg)) {   /* שרטוט בלי רקע משורטט כבר במידות — אין מה לאשר */ uiToast('📏 אשר את הכיול לפני שממשיכים — השווה מול שולחן או דלת'); return; }
+  if (WIZ.step === WS('cal') && (P.hasBg || P.hasPdf || P.bg) && !wizCalNext()) return;   /* שרטוט בלי רקע משורטט כבר במידות — אין מה לאשר */
   /* שאלת חובה: אי אפשר להתקדם מהאזור בלי תכלית — היא קובעת את המערכת */
   if (WIZ.step === WS('zone')) {
     if ((P.zones || []).some(z => z.prop)) { uiToast('💡 יש אזורים מוצעים — אשר או דחה אותם לפני שממשיכים'); return; }
@@ -632,7 +651,7 @@ function wizUploadBg(inp) {
   /* אותו נתיב של האפליקציה: PDF→תמונה, הקטנה, ורוחב רקע לפי יחס הצדדים */
   const tUp = Date.now();
   uploadBg(inp, () => {
-    save(); WIZ.step = WS('cal'); WIZ.scaleWait = true; wizRender();
+    save(); WIZ.step = WS('cal'); WIZ.scaleWait = true; WIZ.ratioTyped = null; WIZ.sheetTouched = false; WIZ.oddAck = null; wizRender();
     wizAwaitScale(tUp);
   });
 }

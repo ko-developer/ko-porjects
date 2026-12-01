@@ -336,7 +336,13 @@ async function ptScaleScan(onStep, opts) {
   if (!opts.noFast) { try {
     /* דף PDF קטן (A2–A4): ב-144dpi כיתוב של 1.5 מ״מ הוא 8px והנקודתיים פיקסל בודד — מרנדרים שוב כך שהצלע הארוכה ~6200px */
     if (opts.pg) { try { const v1 = opts.pg.getViewport({ scale: 1 }), s = Math.min(6, 6200 / Math.max(v1.width, v1.height)); if (s >= 3) { const vp = opts.pg.getViewport({ scale: s }), c2 = document.createElement('canvas'); c2.width = Math.round(vp.width); c2.height = Math.round(vp.height); await opts.pg.render({ canvasContext: c2.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise; opts.hi = c2; } } catch (e) { console.warn('ptScaleScan hi render', e); } }
-    const f = await ptScaleFast(opts.hi || img, { thr: opts.hi ? 190 : 175, pageMm: opts.pageMm }); if (f && (f.n || f.multi)) return { ...f, imgW: img.width, imgH: img.height }; } catch (e) { console.warn("ptScaleFast", e); } }
+    const f = await ptScaleFast(opts.hi || img, { thr: opts.hi ? 190 : 175, pageMm: opts.pageMm }); if (f && (f.n || f.multi)) return { ...f, imgW: img.width, imgH: img.height };
+    /* כיתוב בהיר (אורי, 1.12.2026 — "LISTENING ROOM": ה-"1:20" בטבלת הכותרת כתוב בגופן מתאר אפור בהיר): בסף הרגיל קווי המתאר
+       נשברים לרסיסים ואין בכלל מועמד. רק כשהמעבר הרגיל לא מצא כלום — מעבר שני בסף בהיר (225), ומתקבל רק ערך יחיד ועגול (לא רשימת בחירה):
+       בסף כזה נכנסים גם מילויים וקווקווים בהירים, ולכן לא מנחשים מהם */
+    const d1 = window.__ptFastDbg, f2 = await ptScaleFast(opts.hi || img, { thr: 225, pageMm: opts.pageMm, budget: 4000 });
+    if (window.__ptFastDbg) window.__ptFastDbg.first = d1 && { t: d1.t, nCands: d1.nCands };
+    if (f2 && f2.n && (typeof asNiceRatios !== 'function' || asNiceRatios().includes(f2.n))) return { ...f2, where: 'fast-light', imgW: img.width, imgH: img.height }; } catch (e) { console.warn("ptScaleFast", e); } }
   if (!window.Tesseract) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js');
   const W = img.width, H = img.height;
   /* רצועות השוליים: ימין ותחתית קודם (שם טבלת הכותרת בדרך כלל), אחר כך שמאל ועליון */
