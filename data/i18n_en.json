@@ -7464,4 +7464,10 @@
 "כל קו הוא תוואי; קו עבה יותר = יותר כבלים באותו תוואי, והמספר שעל הקו":"Each line is a route; a thicker line = more cables on that route, and the number on the line",
 "כמה כבלים עוברים בו":"how many cables run through it",
 "הפירוט של כל כבל נמצא בתכנית ההדרכה למתקין":"The details of each cable are in the installer guide plan",
-"תכנית פריסה":"Layout plan"}
+"תכנית פריסה":"Layout plan",
+"המוקדים, פיזור הרמקולים ותוואי הכבלים":"The devices, speaker distribution and cable routes",
+"איפה כל פריט ממוקם, לאן כל רמקול מכוון ומה הוא מכסה":"Where each item is placed, where each speaker is aimed and what it covers",
+"המניפות הצבעוניות":"The colored coverage fans",
+"לפי סקאלת העוצמה":"According to the SPL scale",
+"ואיפה עוברים הכבלים":"And where the cables run",
+"כל קו כהה הוא תוואי; קו עבה יותר = יותר כבלים באותו תוואי, והמספר שעל הקו":"Every dark line is a route; a thicker line = more cables in the same route, and the number on the line"}

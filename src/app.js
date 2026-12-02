@@ -19989,7 +19989,14 @@ function exportPDF0() {
     const KEEP = ['position', 'left', 'top', 'right', 'bottom', 'width', 'height', 'zIndex', 'overflow', 'opacity', 'display'];
     { const cs = getComputedStyle($('#canvas')); clone.style.width = cs.width; clone.style.height = cs.height; clone.style.overflow = 'visible'; clone.style.background = cs.backgroundColor; }
     clone.removeAttribute('id');
-    clone.querySelectorAll('[id]').forEach(el => { const org = document.getElementById(el.id); if (org) { const cs = getComputedStyle(org); KEEP.forEach(k => { if (!el.style[k]) el.style[k] = cs[k]; }); } el.removeAttribute('id'); });
+    /* הגדרות SVG שמפנים אליהן ב-url(#id) — מילוי המניפות של מפת הפיזור (radialGradient), חיתוך לאזור (clipPath), ראשי חצים (marker):
+       בלי id ההפניה נשברת והצורה לא מצוירת — כך נעלמו מהדוח פיזור הרמקולים וזוויות ההקרנה (אורי, 2.12.2026).
+       ה-id נשאר, עם סיומת ייחודית לצילום (כמה צילומים של אותו קנבס באותו דף), וההפניות בתוך הצילום מתעדכנות אליה */
+    const sfx = '-s' + (window.__rpSnapN = (window.__rpSnapN || 0) + 1), refIds = new Set();
+    clone.querySelectorAll('svg [id]').forEach(el => { if (/^(lineargradient|radialgradient|clippath|mask|filter|marker|pattern)$/i.test(el.tagName)) refIds.add(el.id); });
+    clone.querySelectorAll('[id]').forEach(el => { const org = document.getElementById(el.id); if (org) { const cs = getComputedStyle(org); KEEP.forEach(k => { if (!el.style[k]) el.style[k] = cs[k]; }); } if (refIds.has(el.id)) el.id = el.id + sfx; else el.removeAttribute('id'); });
+    if (refIds.size) { const ATS = ['fill', 'stroke', 'clip-path', 'mask', 'filter', 'marker-start', 'marker-mid', 'marker-end'];
+      clone.querySelectorAll(ATS.map(a => '[' + a + '^="url(#"]').join(',')).forEach(el => { for (const at of ATS) { const v = el.getAttribute(at), m = v && /^url\(#([^)]+)\)/.exec(v); if (m && refIds.has(m[1])) el.setAttribute(at, 'url(#' + m[1] + sfx + ')'); } }); }
     /* אריח ה-PDF החד (canvas) — העתק של canvas ריק; מחליפים בתמונה של התוכן */
     clone.querySelectorAll('canvas').forEach((cv2, i2) => { const org = document.querySelectorAll('#canvas canvas')[i2]; if (!org || !org.width) { cv2.remove(); return; } try { const im2 = document.createElement('img'); im2.src = org.toDataURL('image/jpeg', 0.85); im2.style.cssText = cv2.style.cssText; cv2.replaceWith(im2); } catch { cv2.remove(); } });
     const f = Math.max(1, Math.min(2.6, 0.85 / kR));
@@ -20174,7 +20181,9 @@ holder.classList.add('rp-zoomable');
       if (L < Infinity && (R - L) > 200 && (B - T) > 120) regAll = { L: Math.max(0, L - 24), T: Math.max(0, T - 24), R: Math.min(2200, R + 24), B: Math.min(1400, B + 24) }; }
     allSnap = makeSnap('', regAll, 950); document.querySelectorAll('#nodes > .rpTmpLbl[data-hl]').forEach(x => x.remove()); allSnap.querySelector('h3') && allSnap.querySelector('h3').remove();
     /* אותה תכנית בתצוגת תוואי — לחלק הלקוח (בלי תוויות גובה/כבל ובלי קו לכל כבל) */
-    try { window.__wireTrunk = true; renderWires(); trunkSnap = makeSnap('', regAll, 950); const h3t = trunkSnap.querySelector('h3'); if (h3t) h3t.remove(); } catch (e) { console.warn('trunk snap', e); trunkSnap = null; } finally { window.__wireTrunk = false; renderWires(); }
+    /* פיזור הרמקולים וזוויות ההקרנה הם חלק ממה שמראים ללקוח — מפת הפיזור מוצגת בצילום הזה גם אם היא כבויה כרגע על המסך */
+    const cov0 = P.showCoverage;
+    try { window.__wireTrunk = true; if (!cov0) { P.showCoverage = true; renderCoverage(); } renderWires(); trunkSnap = makeSnap('', regAll, 950); const h3t = trunkSnap.querySelector('h3'); if (h3t) h3t.remove(); } catch (e) { console.warn('trunk snap', e); trunkSnap = null; } finally { window.__wireTrunk = false; if (!cov0) { P.showCoverage = cov0; renderCoverage(); } renderWires(); }
     r.querySelectorAll('[data-rackplan]').forEach(ph => { const c = allSnap._holder.cloneNode(true); c.classList.add('rp-zoomable'); ph.appendChild(c); const cap = document.createElement('div'); cap.style.cssText = 'font-size:10.5px;color:#777;text-align:center;margin-top:3px'; cap.textContent = 'תכנית משולבת — כל הפריטים וכל הקווים'; ph.appendChild(cap); });
     window.__rpOnly = null; renderNodes(); }
   window.__rpOnly = null; renderWires();
@@ -20192,8 +20201,8 @@ holder.classList.add('rp-zoomable');
   /* סדר הדוח: אחרי היטלי הצד — התכנית המשולבת (כל הפריטים וכל הקווים) עם מפתח הכבלים המלא, ואחריה השרטוטים המפורקים לפי דיסציפלינה */
   try { if (allSnap && (P.cables || []).length) { const comb = document.createElement('div'); comb.className = 'rp-sec'; comb.style.pageBreakBefore = 'always';
     /* חלק הלקוח: תוואי הכבלים בלבד. התכנית המלאה (קו לכל כבל) — מקטע נפרד בחלק המתקין */
-    if (trunkSnap) { comb.innerHTML = '<h3>🗺 תכנית פריסה — המוקדים ותוואי הכבלים</h3><p class="muted" style="font-size:11px;margin:-2px 0 6px">איפה כל פריט ממוקם ואיפה עוברים הכבלים. כל קו הוא תוואי; קו עבה יותר = יותר כבלים באותו תוואי, והמספר שעל הקו — כמה כבלים עוברים בו. הפירוט של כל כבל נמצא בתכנית ההדרכה למתקין.</p>';
-      const holdT = trunkSnap._holder.cloneNode(true); holdT.classList.add('rp-zoomable'); holdT.dataset.pdfFull = 'תכנית פריסה — המוקדים ותוואי הכבלים'; comb.appendChild(holdT);
+    if (trunkSnap) { comb.innerHTML = '<h3>🗺 תכנית פריסה — המוקדים, פיזור הרמקולים ותוואי הכבלים</h3><p class="muted" style="font-size:11px;margin:-2px 0 6px">איפה כל פריט ממוקם, לאן כל רמקול מכוון ומה הוא מכסה (המניפות הצבעוניות — לפי סקאלת העוצמה), ואיפה עוברים הכבלים. כל קו כהה הוא תוואי; קו עבה יותר = יותר כבלים באותו תוואי, והמספר שעל הקו — כמה כבלים עוברים בו. הפירוט של כל כבל נמצא בתכנית ההדרכה למתקין.</p>';
+      const holdT = trunkSnap._holder.cloneNode(true); holdT.classList.add('rp-zoomable'); holdT.dataset.pdfFull = 'תכנית פריסה — המוקדים, פיזור הרמקולים ותוואי הכבלים'; comb.appendChild(holdT);
       comb.dataset.rpk = 'comb'; snaps.push(comb);
       const full = document.createElement('div'); full.className = 'rp-sec'; full.style.pageBreakBefore = 'always'; full.dataset.rpk = 'combfull';
       full.innerHTML = '<h3>🗺 תכנית משולבת — כל המערכת (' + P.cables.length + ' כבלים)</h3><p class="muted" style="font-size:11px;margin:-2px 0 6px">כל המוקדים וכל הקווים מכל הדיסציפלינות על תכנית אחת, ומתחתיה מפתח הכבלים המלא. בעמודים הבאים — השרטוטים המפורקים: כל דיסציפלינה בנפרד.</p>';
