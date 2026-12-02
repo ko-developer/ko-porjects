@@ -15830,6 +15830,89 @@ function autoPrice(it) {
     it.price = ERP_PRICES[it.key];
   if ((it.price == null || it.price === '') && it.key) { const inf = erpInfo(it.key); if (inf && inf.price) it.price = inf.price; }
 }
+/* ===== ➕ פריט כללי (אורי, 2.12.2026: "אני צריך כפתור של הוספת פריט כללי — רמקול / סאב / מגבר / פרוססור / אחר; לפי סוג הפריט גם המידע הטכני,
+   כגון זווית או יציאות") =====
+   פריט שאינו בקטלוג נכנס להצעה כשורה (מק״ט הפריט הכללי של ה-ERP, אם יש), והנתונים שהמשתמש מקליד נשמרים באותן טבלאות שהתוכנה כבר קוראת מהן —
+   כך שהכיסוי, כלל המגבר והחיווט עובדים עליו כמו על מוצר מהקטלוג:
+     רמקול / סאב → store.spkLib (h / v / sens / max / w / o) · מגבר → store.ampLib (ch / pw / br / mo) + פריסת מחברים ב-store.rearLib ·
+     פרוססור → store.ampLib (kind proc, io) + פריסת כניסות/יציאות ב-store.rearLib.
+   שום נתון לא מומצא: שדה ריק לא נשמר. השם מקבל את מילת הסוג ("רמקול …", "מגבר …") כי הסיווג בתוכנה נעשה לפי השם, ומוגבל ל-40 תווים —
+   זה האורך שבו נשמרים שמות המוקדים והיחידות, והוא המפתח בטבלאות */
+function genItemDialog() {
+  const TYPES = [['spk', '🔊 רמקול'], ['sub', '🔈 סאב'], ['amp', '🎚 מגבר'], ['proc', '🎛 פרוססור'], ['other', '📦 אחר']];
+  const F = (k, lbl, ph, extra) => `<div class="fld" style="margin:0"><label style="font-size:11.5px">${lbl}</label><input data-f="${k}" type="number" min="0" placeholder="${ph || ''}" style="width:100%" ${extra || ''}></div>`;
+  const grid = (cols, inner) => `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:6px;margin-top:6px">${inner}</div>`;
+  const TECH = {
+    spk: () => '<b style="font-size:12px">נתונים טכניים</b>' + grid(3, F('h', 'זווית פיזור אופקית (°)', '90') + F('v', 'זווית פיזור אנכית (°)', '50') + F('w', 'הספק RMS (W)', '')) + grid(3, F('o', 'עכבה (Ω)', '8') + F('sens', 'רגישות (dB 1W/1m)', '') + F('max', 'SPL מקסימלי (dB)', ''))
+      + '<p class="muted" style="font-size:10.5px;margin:5px 0 0">הזווית קובעת את מניפת הכיסוי על התכנית; ההספק והעכבה — את בחירת המגבר (כלל ×1.5). שדה ריק = לא ידוע (הכיסוי יצויר לפי 90° משוער).</p>',
+    sub: () => '<b style="font-size:12px">נתונים טכניים</b>' + grid(4, F('w', 'הספק RMS (W)', '') + F('o', 'עכבה (Ω)', '8') + F('sens', 'רגישות (dB)', '') + F('max', 'SPL מקסימלי (dB)', ''))
+      + '<p class="muted" style="font-size:10.5px;margin:5px 0 0">סאב מקרין לכל הכיוונים (360°). ההספק והעכבה קובעים את בחירת המגבר.</p>',
+    amp: () => '<b style="font-size:12px">נתונים טכניים</b>' + grid(4, F('ch', 'ערוצים (יציאות)', '', 'max="16"') + F('w8', 'W לערוץ @ 8Ω', '') + F('w4', 'W לערוץ @ 4Ω', '') + F('w2', 'W לערוץ @ 2Ω', '')) + grid(3, F('br', 'גשר W (אם יש)', '') + F('aux', 'יציאות AUX/LINK', '0') + F('u', 'גובה בארון (U)', '2', 'value="2" max="6"'))
+      + '<p class="muted" style="font-size:10.5px;margin:5px 0 0">מספר הערוצים וההספק משמשים את החיווט ואת כלל ×1.5. בלי הספקים — הכלל לא ייבדק למגבר הזה.</p>',
+    proc: () => '<b style="font-size:12px">נתונים טכניים</b>' + grid(3, F('ins', 'כניסות', '', 'max="32"') + F('outs', 'יציאות', '', 'max="32"') + F('u', 'גובה בארון (U)', '1', 'value="1" max="6"'))
+      + '<p class="muted" style="font-size:10.5px;margin:5px 0 0">הכניסות והיציאות מופיעות בגב היחידה ובעורך החיווט (IN 1… / OUT 1…).</p>',
+    other: () => `<b style="font-size:12px">איפה הפריט נמצא</b><div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:4px;font-size:12.5px"><input type="radio" name="gdest" value="point" checked style="width:auto"> מוקד על התכנית</label><label style="display:flex;align-items:center;gap:4px;font-size:12.5px"><input type="radio" name="gdest" value="unit" style="width:auto"> יחידה בארון</label><label style="display:flex;align-items:center;gap:4px;font-size:12.5px"><input type="radio" name="gdest" value="ignore" style="width:auto"> רק בהצעה (לא על התכנית)</label></div>` + grid(3, F('u', 'גובה בארון (U) — ליחידה בארון', '1', 'value="1" max="12"')),
+  };
+  let type = 'spk';
+  const ov = uiModal(`<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="font-size:15px;flex:1">➕ פריט כללי — לא מהקטלוג</b><button data-x>✕</button></div>
+    <div data-types style="display:flex;gap:4px;margin-bottom:10px"></div>
+    <div class="fld" style="margin:0 0 6px"><label style="font-size:11.5px">שם הפריט (כמו שיופיע בהצעה ובתכנית)</label><input data-nm maxlength="60" placeholder="" style="width:100%"><div data-nmh class="muted" style="font-size:10.5px;margin-top:2px"></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">
+      <div class="fld" style="margin:0"><label style="font-size:11.5px">כמות</label><input data-qty type="number" min="1" value="1" style="width:100%"></div>
+      <div class="fld" style="margin:0"><label style="font-size:11.5px">מחיר ללקוח ליחידה (₪)</label><input data-pr type="number" min="0" placeholder="אפשר לקבוע אחר כך בטבלה" style="width:100%"></div>
+    </div>
+    <div data-tech style="background:#f7f5f0;border-radius:9px;padding:9px 10px"></div>
+    <div style="display:flex;gap:6px;margin-top:12px"><button class="primary" data-add style="flex:1;background:#0f6e56;font-weight:700">➕ הוסף להצעה</button><button data-x style="flex:0 0 auto">ביטול</button></div>`);
+  ov.firstElementChild.style.maxWidth = '620px'; ov.firstElementChild.style.width = '94%';
+  const q = sel => ov.querySelector(sel), PREF = { spk: 'רמקול ', sub: 'סאב ', amp: 'מגבר ', proc: 'פרוססור ', other: '' }, HAS = { spk: /רמקול|speaker|קולונ/i, sub: /סאב|\bsub/i, amp: /מגבר|amplif|\bamp\b/i, proc: /פרוססור|processor|\bDSP\b|מטריצ/i, other: /./ };
+  const PH = { spk: 'למשל: רמקול תקרה 6 אינץ׳ של הלקוח', sub: 'למשל: סאב 12 אינץ׳ קיים', amp: 'למשל: Crown XLS 1502', proc: 'למשל: dbx DriveRack PA2', other: 'למשל: מסך 55 אינץ׳ / נגן / ארון קיים' };
+  const fullName = () => { const raw = q('[data-nm]').value.trim().replace(/\s+/g, ' '); if (!raw) return ''; return ((HAS[type].test(raw) ? '' : PREF[type]) + raw).slice(0, 40).trim(); };
+  const nameHint = () => { const fn = fullName(), raw = q('[data-nm]').value.trim(); q('[data-nmh]').textContent = fn && (fn !== raw) ? 'יירשם: ' + fn + (((HAS[type].test(raw) ? '' : PREF[type]) + raw).length > 40 ? ' (קוצר ל-40 תווים)' : '') : ''; };
+  const paint = () => {
+    q('[data-types]').innerHTML = TYPES.map(([k, l]) => `<button data-t="${k}" style="flex:1;padding:7px 4px;font-size:12.5px;${k === type ? 'background:#1a1e28;color:#fff;font-weight:700' : ''}">${l}</button>`).join('');
+    q('[data-types]').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; paint(); });
+    q('[data-tech]').innerHTML = TECH[type](); q('[data-nm]').placeholder = PH[type]; nameHint();
+  };
+  paint(); q('[data-nm]').oninput = nameHint; setTimeout(() => q('[data-nm]').focus(), 50);
+  ov.querySelectorAll('[data-x]').forEach(b => b.onclick = () => ov.remove());
+  q('[data-add]').onclick = () => {
+    const name = fullName(); if (!name) { uiToast('כתוב שם לפריט'); q('[data-nm]').focus(); return; }
+    const v = k => { const el = q('[data-f="' + k + '"]'); const n = el ? +el.value : 0; return n > 0 ? n : 0; };
+    const qty = Math.max(1, Math.round(+q('[data-qty]').value || 1)), price = +q('[data-pr]').value > 0 ? +q('[data-pr]').value : 0, key = rearKey(name);
+    if (type === 'amp' && !v('ch')) { uiToast('למגבר חובה מספר ערוצים — בלי זה אי אפשר לחווט אותו'); q('[data-f="ch"]').focus(); return; }
+    if (type === 'proc' && !(v('ins') && v('outs'))) { uiToast('לפרוססור חובה מספר כניסות ויציאות'); q('[data-f="' + (v('ins') ? 'outs' : 'ins') + '"]').focus(); return; }
+    if (impItems.some(x => rearKey(x.name) === key)) { uiToast('כבר יש בהצעה פריט בשם הזה — שנה את השם, או עדכן את הכמות בשורה הקיימת', 6000); return; }
+    let dest = 'point', cat = 'other', u = 1, note = '';
+    if (type === 'spk' || type === 'sub') {
+      const d = { re: null, ok: true, src: 'user' }; if (type === 'sub') { d.h = 360; d.v = 360; } else { if (v('h')) d.h = Math.min(360, v('h')); if (v('v')) d.v = Math.min(360, v('v')); }
+      ['w', 'o', 'sens', 'max'].forEach(k => { if (v(k)) d[k] = v(k); });
+      store.spkLib = store.spkLib || {}; store.spkLib[key] = { ...(store.spkLib[key] || {}), ...d };
+      note = [d.h && type === 'spk' ? d.h + '°' + (d.v ? '×' + d.v + '°' : '') : '', d.w ? d.w + 'W' : '', d.o ? d.o + 'Ω' : '', d.max ? 'max ' + d.max + 'dB' : ''].filter(Boolean).join(' · ');
+    } else if (type === 'amp') {
+      dest = 'unit'; cat = 'amp'; u = Math.max(1, Math.min(6, v('u') || 2));
+      const pw = {}; [['8', 'w8'], ['4', 'w4'], ['2', 'w2']].forEach(([o, k]) => { if (v(k)) pw[o] = v(k); });
+      const ch = Math.min(16, v('ch')), mo = Object.keys(pw).length ? Math.min(...Object.keys(pw).map(Number)) : 4, aux = Math.min(8, v('aux'));
+      store.ampLib = store.ampLib || {}; store.ampLib[key] = { ...(store.ampLib[key] || {}), kind: 'amp', ch, mo, pw, br: v('br') ? { [mo]: v('br') } : {}, ...(aux ? { aux } : {}), ok: Object.keys(pw).length > 0, src: 'user', at: new Date().toISOString().slice(0, 10) };
+      const items = ampRear(ch, ch, {}); for (let k = 1; k <= aux; k++) items.push({ t: 'xlrm', label: 'AUX' + k, port: 'AUX ' + k });
+      store.rearLib = store.rearLib || {}; store.rearLib[key] = items; (store.rearLibMeta = store.rearLibMeta || {})[key] = new Date().toISOString();
+      note = ch + ' ערוצים' + (Object.keys(pw).length ? ' · ' + Object.entries(pw).map(([o, w]) => w + 'W@' + o + 'Ω').join(' · ') : '');
+    } else if (type === 'proc') {
+      dest = 'unit'; cat = 'audio'; u = Math.max(1, Math.min(6, v('u') || 1));
+      const ins = Math.min(32, v('ins')), outs = Math.min(32, v('outs'));
+      store.ampLib = store.ampLib || {}; store.ampLib[key] = { ...(store.ampLib[key] || {}), kind: 'proc', io: ins + '×' + outs, ok: true, src: 'user', at: new Date().toISOString().slice(0, 10) };
+      const items = [{ t: 'power', label: 'AC' }]; for (let k = 1; k <= ins; k++) items.push({ t: 'xlrf', label: 'IN' + k, port: 'IN ' + k }); for (let k = 1; k <= outs; k++) items.push({ t: 'xlrm', label: 'OUT' + k, port: 'OUT ' + k });
+      store.rearLib = store.rearLib || {}; store.rearLib[key] = items; (store.rearLibMeta = store.rearLibMeta || {})[key] = new Date().toISOString();
+      note = ins + ' כניסות · ' + outs + ' יציאות';
+    } else {
+      dest = (ov.querySelector('input[name="gdest"]:checked') || {}).value || 'point'; if (dest === 'unit') u = Math.max(1, Math.min(12, v('u') || 1));
+    }
+    const gen = typeof ERP_ITEMS !== 'undefined' ? ERP_ITEMS.find(x => x[0] === '1') : null;
+    impItems.push({ on: true, qty, name, key: gen ? gen[0] : undefined, src: 'פריט כללי', dest, cat, u, iid: uid('i'), price, gen: type });
+    ov.remove(); dockOpen = true; dockMin = false; delete P._gapOk; save(); renderImp();
+    uiToast('➕ ' + name + ' × ' + qty + ' נוסף להצעה' + (note ? ' · ' + note : '') + (dest === 'point' ? ' — גרור ⠿ מהשורה לתכנית כדי למקם' : dest === 'unit' ? ' — גרור ⠿ מהשורה לארון' : '') + (price ? '' : ' · קבע מחיר בטבלה'), 8000);
+  };
+}
+window.genItemDialog = genItemDialog;
 /* חיפוש מאוחד: קיטים + פריטי ERP — הוספה ונעיצה בקליק */
 /* סיווג תוצאת חיפוש: קודם המוצר עצמו (רמקול/מגבר/ציוד), אחר כך מתקנים ואביזרים, כבלים, ובסוף חלקי חילוף */
 const SRCH_CATS = [['spk', '🔊 רמקולים'], ['amp', '🎚 מגברים'], ['gear', '🎛 ציוד'], ['mount', '🔩 מתקנים ואביזרים'], ['cable', '🧵 כבלים'], ['spare', '🛠 חלקי חילוף']];
@@ -16620,6 +16703,7 @@ function renderImp() {
       ${pinMode ? '<span style="background:#ff8a50;color:#1a1e28;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px">📌 נקר על התכנית (Esc לסיום)</span>' : ''}
       ${connPin ? '<span style="background:#ff8a50;color:#1a1e28;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px">📌 לחץ ליד קצה כבל (Esc לסיום)</span>' : ''}
       ${replFor ? '<span style="background:#7aa2ff;color:#1a1e28;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px">🔄 חפש ובחר מוצר להחלפה (Esc לביטול)</span>' : ''}
+      <button onclick="genItemDialog()" title="פריט שאינו בקטלוג: רמקול / סאב / מגבר / פרוססור / אחר — עם הנתונים הטכניים שלו (זווית פיזור, הספק, ערוצים, כניסות ויציאות)" style="white-space:nowrap;background:#eef7f1;border:1px solid #bfe0cd;color:#0f6e56;font-weight:700">➕ פריט כללי</button>
       <button onclick="showKits()" title="קיטים מוכנים (ERP)" style="white-space:nowrap">🧰 קיטים</button>
       <button onclick="showErp()" title="משיכה מפרויקטים מאושרים והצעות קיימות (ERP)" style="white-space:nowrap">🗂 פרויקטים</button>
       ${legendBtnHTML()}
