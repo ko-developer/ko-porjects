@@ -19536,8 +19536,9 @@ async function wizAiBuild(zid) {
 - מגברים לא בוחרים — המנוע בוחר אוטומטית לפי הכלל (הספק מגבר ×1.5–×2 מהרמקולים, KT→DYNAMIQ, אף פעם לא DAP). אתה בוחר רק רמקול ראשי (TOP), סאב (אם צריך) וכמויות.
 - כמות הטופים לפי שטח, גובה תקרה, פיזור הדגם ויעד העוצמה של התכלית (רקע ~72dB, מסעדה ~80-85, בר ~90-95, מועדון/רחבה 100+). סאב: למוזיקה/בר/מועדון כן, לרקע שקט לא; לכל ~80 מ"ר לפחות סאב אחד כשצריך בס.
 - העדף מלאי זמין, אותו מותג לטופ ולסאב, ומחיר סביר לתכלית. ALPHA (ACTIVE) רק אם באמת מתאים; מגבר לא נדרש לרמקול ACTIVE אבל נדרשת נקודת חשמל.
+- הצע בדיוק 3 חלופות ששונות זו מזו באמת — דגם אחר, תפיסת פריסה אחרת או רמת עוצמה/מחיר אחרת (לא אותו דגם בכמות אחרת): אחת חסכונית, אחת מומלצת ואחת ברמה גבוהה יותר. לכל אחת כותרת קצרה ומשפט שמסביר למי היא מתאימה.
 - אל תמציא מק"טים. ענה ב-JSON בלבד, בלי טקסט לפני/אחרי, במבנה:
-{"spk":{"key":"מק\"ט","qty":מספר,"height_m":מספר,"why":"משפט"},"sub":{"key":"מק\"ט","qty":מספר,"why":"משפט"} או null,"place":"ring"|"wall"|"corners","notes":["הערות קצרות למתכנן"]}
+{"options":[{"title":"כותרת קצרה","tag":"budget"|"best"|"premium","why":"משפט — למי החלופה מתאימה","spk":{"key":"מק\"ט","qty":מספר,"height_m":מספר,"why":"משפט"},"sub":{"key":"מק\"ט","qty":מספר,"why":"משפט"} או null,"place":"ring"|"wall"|"corners","notes":["הערות קצרות למתכנן"]}, …]}
 "place": ring = סביב האזור/פיזור אחיד, wall = לאורך קיר אחד, corners = 4 פינות (רחבה/פורגראונד).
 
 האזור: "${z.name}" · תכלית: ${z.usage} · שטח ${area.toFixed(0)} מ"ר · תקרה ${ceil || '?'} מ׳ · מקורות נגינה: ${srcs.join(', ') || 'לא הוגדרו'}${P.room && P.room.absorb != null ? ' · ספיגה אקוסטית ' + P.room.absorb + '/10' : ''}
@@ -19545,43 +19546,123 @@ ${(P.zones || []).length > 1 ? 'אזורים אחרים בפרויקט: ' + (P.z
 
 קטלוג (מק"ט | שם | מחיר | מלאי | סוג | הספק | רגישות | SPL מקס | פיזור | מותג | מתקן):
 ${catTxt}`;
-  const ov = uiModal('<b style="font-size:14px">🤖 Claude מתכנן מערכת ל"' + esc(z.name) + '"…</b><p class="muted" style="font-size:12px;margin:8px 0">שולח את נתוני האזור, הקטלוג במלאי וכללי הבית. כמה שניות.</p>');
+  const ov = uiModal('<b style="font-size:14px">🤖 Claude מתכנן מערכת ל"' + esc(z.name) + '"…</b><p class="muted" style="font-size:12px;margin:8px 0">שולח את נתוני האזור, הקטלוג במלאי וכללי הבית, ומבקש 3 חלופות. עד דקה.</p>');
   let plan;
   try {
-    const j = await claudeMsg([{ role: 'user', content: prompt }], 2500, 'claude-opus-5-5');
+    const j = await claudeMsg([{ role: 'user', content: prompt }], 4500, 'claude-opus-5-5');
     const txt = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
     const m = /\{[\s\S]*\}/.exec(txt); if (!m) throw new Error('לא התקבל JSON מהמודל');
     plan = JSON.parse(m[0]);
   } catch (e) { ov.remove(); uiToast('🤖 הבנייה עם AI נכשלה: ' + (e.message === 'NOKEY' ? 'אין מפתח API' : e.message), 7000); return; }
   ov.remove();
   const byKey = k => cat.find(r => r.k === k) || (typeof ERP_ITEMS !== 'undefined' ? (ERP_ITEMS.find(i => i[0] === k) ? { k, nm: ERP_ITEMS.find(i => i[0] === k)[1], pr: +ERP_ITEMS.find(i => i[0] === k)[2], st: +ERP_ITEMS.find(i => i[0] === k)[3] } : null) : null);
-  const spk = plan.spk && byKey(plan.spk.key), sub = plan.sub && plan.sub.key ? byKey(plan.sub.key) : null;
-  if (!spk) { uiToast('🤖 המודל בחר מק"ט שלא בקטלוג (' + (plan.spk && plan.spk.key) + ') — נסה שוב', 6000); return; }
-  const place = ['ring', 'wall', 'corners'].includes(plan.place) ? plan.place : 'ring';
+  /* אורי (2.12.2026): "בבנה מערכת עם AI אני רוצה שתציג 3 אפשרויות, בצורה גרפית, ואת הפריסה שנאשר — תבנה ממנה הצעת מחיר".
+     כל חלופה נבנית "על יבש" במנוע האמיתי (aiSimLayout) — התרשים מראה בדיוק איפה הרמקולים יוצבו, והמחיר הוא של השורות שהמנוע מוסיף להצעה */
+  const raw = Array.isArray(plan.options) ? plan.options : plan.spk ? [plan] : [];
+  const opts = raw.map(o => { const spk = o && o.spk && byKey(o.spk.key); if (!spk) return null; return { o, spk, sub: o.sub && o.sub.key ? byKey(o.sub.key) : null, place: ['ring', 'wall', 'corners'].includes(o.place) ? o.place : 'ring' }; }).filter(Boolean).slice(0, 3);
+  if (!opts.length) { uiToast('🤖 המודל בחר מק"ט שלא בקטלוג — נסה שוב', 6000); return; }
   const PL = { ring: 'פיזור סביב האזור', wall: 'לאורך קיר', corners: '4 פינות' };
-  const ov2 = uiModal(`
-    <b style="font-size:14px">🤖 הצעת AI ל"${esc(z.name)}" — ${esc(z.usage)} · ${area.toFixed(0)} מ"ר</b>
-    <div style="font-size:12.5px;line-height:1.6;margin:8px 0">
-      <div><b>🔊 טופ:</b> ${esc(spk.nm)} <span class="muted">(${esc(spk.k)} · ₪${spk.pr} · מלאי ${spk.st})</span> × <b>${+plan.spk.qty || '?'}</b> · גובה ${plan.spk.height_m ? (+plan.spk.height_m).toFixed(1) + ' מ׳' : '?'}<br><span class="muted">${esc(plan.spk.why || '')}</span></div>
-      ${sub ? `<div style="margin-top:4px"><b>🔈 סאב:</b> ${esc(sub.nm)} <span class="muted">(${esc(sub.k)} · ₪${sub.pr} · מלאי ${sub.st})</span> × <b>${+plan.sub.qty || '?'}</b><br><span class="muted">${esc(plan.sub.why || '')}</span></div>` : '<div style="margin-top:4px" class="muted">בלי סאב</div>'}
-      <div style="margin-top:4px"><b>📍 פריסה:</b> ${PL[place]}</div>
-      ${(plan.notes || []).length ? '<ul style="margin:6px 0 0;padding-inline-start:18px">' + (plan.notes || []).slice(0, 6).map(n => '<li>' + esc(String(n)) + '</li>').join('') + '</ul>' : ''}
-      <p class="muted" style="font-size:11px;margin:8px 0 0">בלחיצה על "בנה": המנוע מציב את הרמקולים לפי כיסוי (הכמות הסופית לפי השטח והפיזור), מכניס מגברים לפי כלל ×1.5–×2, ארון, עמדה/קופסת במה, וחיווט לאישור. אחר כך "האם שכחתי משהו?" משלים כבלים, מחברים, מתקנים, פס שקעים ומפצל רשת.</p>
-    </div>
-    <div style="display:flex;gap:6px;margin-top:8px"><button class="primary" data-go style="flex:1;background:#0f6e56">🚀 בנה לפי ההצעה</button><button data-again style="flex:0 0 auto">🔄 הצעה אחרת</button><button data-x style="flex:0 0 auto">ביטול</button></div>`);
-  ov2.querySelector('[data-x]').onclick = () => ov2.remove();
-  ov2.querySelector('[data-again]').onclick = () => { ov2.remove(); wizAiBuild(zid); };
-  ov2.querySelector('[data-go]').onclick = () => {
-    ov2.remove();
-    z._spk = spk.nm; z._spkKey = spk.k;
-    if (sub) { z._sub = sub.nm; z._subKey = sub.k; } else { delete z._sub; delete z._subKey; }
-    z._place = place; z._aiPlan = { spk: plan.spk, sub: plan.sub, place, notes: plan.notes, at: Date.now() };
-    if (plan.spk.height_m > 0) z._spkH = +plan.spk.height_m;
-    save();
-    if (typeof wizBuildAll === 'function') wizBuildAll(true);
-    setTimeout(() => { const n = aiTrimToPlan(z); if (n) uiToast('🤖 הכמות לפי ההצעה: ' + (+plan.spk.qty) + ' טופים' + (sub ? ' + ' + (+plan.sub.qty) + ' סאבים' : '') + ' (המנוע הציב ' + n + ' יותר — הוסרו)', 5000); }, 350);   /* לפני החיווט (700ms) */
-    uiToast('🤖 נבנה לפי הצעת ה-AI: ' + shortModel(spk.nm) + (sub ? ' + ' + shortModel(sub.nm) : ''), 6000);
+  const TAG = { budget: ['💰 חסכוני', '#6b6257'], best: ['⭐ מומלץ', '#0f6e56'], premium: ['🚀 רמה גבוהה', '#534ab7'] };
+  const apply = c => {
+    z._spk = c.spk.nm; z._spkKey = c.spk.k;
+    if (c.sub) { z._sub = c.sub.nm; z._subKey = c.sub.k; } else { delete z._sub; delete z._subKey; }
+    z._place = c.place; z._aiPlan = { spk: c.o.spk, sub: c.sub ? c.o.sub : null, place: c.place, notes: c.o.notes, title: c.o.title, at: Date.now() };
+    if (c.o.spk.height_m > 0) z._spkH = +c.o.spk.height_m;
   };
+  for (const c of opts) c.sim = aiSimLayout(z, () => apply(c), c);
+  const thumb = await aiZoneThumb(z);
+  const money = n => '₪' + Math.round(n).toLocaleString();
+  const card = (c, ix) => { const t = TAG[c.o.tag] || ['חלופה ' + (ix + 1), '#6b6257'], sm = c.sim, nT = sm.nTop || +c.o.spk.qty || 0, nS = c.sub ? (sm.nSub || +c.o.sub.qty || 0) : 0;
+    return `<div style="flex:1 1 270px;min-width:250px;border:2px solid ${c.o.tag === 'best' ? '#0f6e56' : '#e3ded3'};border-radius:12px;padding:10px;display:flex;flex-direction:column;background:#fff">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span style="background:${t[1]};color:#fff;border-radius:999px;padding:2px 10px;font-size:11.5px;font-weight:700;white-space:nowrap">${t[0]}</span><b style="font-size:13.5px;flex:1">${esc(String(c.o.title || '').slice(0, 40))}</b></div>
+      ${aiOptSVG(z, sm, thumb)}
+      <div style="font-size:12.5px;line-height:1.55;margin-top:7px;flex:1">
+        <div><b>🔊 ${esc(shortModel(c.spk.nm) || c.spk.nm.slice(0, 34))}</b> × <b>${nT}</b>${c.o.spk.height_m ? ' · גובה ' + (+c.o.spk.height_m).toFixed(1) + ' מ׳' : ''}<div class="muted" style="font-size:11px">${esc(c.spk.nm.slice(0, 60))} · ${esc(c.spk.k)} · ${money(c.spk.pr)} ליח׳ · מלאי ${c.spk.st}</div></div>
+        ${c.sub ? `<div style="margin-top:4px"><b>🔈 ${esc(shortModel(c.sub.nm) || c.sub.nm.slice(0, 34))}</b> × <b>${nS}</b><div class="muted" style="font-size:11px">${esc(c.sub.nm.slice(0, 60))} · ${esc(c.sub.k)} · ${money(c.sub.pr)} ליח׳ · מלאי ${c.sub.st}</div></div>` : '<div style="margin-top:4px" class="muted">בלי סאב</div>'}
+        <div style="margin-top:4px">📍 ${PL[c.place]}</div>
+        ${c.o.why || c.o.spk.why ? '<div class="muted" style="margin-top:4px;font-size:11.5px">' + esc(String(c.o.why || c.o.spk.why).slice(0, 220)) + '</div>' : ''}
+        ${(c.o.notes || []).length ? '<details style="margin-top:4px;font-size:11.5px"><summary style="cursor:pointer;color:#6b6257">הערות למתכנן (' + Math.min(6, c.o.notes.length) + ')</summary><ul style="margin:4px 0 0;padding-inline-start:18px">' + c.o.notes.slice(0, 6).map(n => '<li>' + esc(String(n)) + '</li>').join('') + '</ul></details>' : ''}
+        ${sm.err ? '<div style="margin-top:4px;font-size:11.5px;color:#c1121f">⚠ ' + esc(sm.err) + '</div>' : ''}
+        ${!sm.err && sm.pts.length && (nT < (+c.o.spk.qty || 0) || (c.sub && nS < (+c.o.sub.qty || 0))) ? '<div style="margin-top:4px;font-size:11.5px;color:#8a5a00">⚠ ה-AI הציע ' + (+c.o.spk.qty || 0) + (c.sub ? ' + ' + (+c.o.sub.qty || 0) : '') + ' — בפריסה הזו המנוע מציב ' + nT + (c.sub ? ' + ' + nS : '') + '; את השאר מוסיפים בנקירה</div>' : ''}
+      </div>
+      <div style="display:flex;align-items:baseline;gap:6px;margin:8px 0 6px;padding-top:6px;border-top:1px solid #eee"><span style="flex:1;font-size:12px">רמקולים וסאבים:</span><b style="font-size:16px;color:#c96f4a">${money(sm.total || (c.spk.pr * nT + (c.sub ? c.sub.pr * nS : 0)))}</b></div>
+      <button class="primary" data-pick="${ix}" style="width:100%;background:#0f6e56;font-weight:700;padding:9px">✓ בחר — בנה והכנס להצעת המחיר</button>
+    </div>`; };
+  const ov2 = uiModal(`
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:15px;flex:1">🤖 ${opts.length} חלופות ל"${esc(z.name)}" — ${esc(z.usage)} · ${area.toFixed(0)} מ"ר</b><button data-x>✕</button></div>
+    <p class="muted" style="font-size:11.5px;margin:0 0 9px">התרשים מראה איפה המנוע יציב את הרמקולים באזור: <span style="color:#c9502e">●</span> טופ וכיוון הקרנה · <span style="color:#534ab7">■</span> סאב. בחירה בונה את הפריסה על התכנית ומכניסה אותה להצעת המחיר; מגברים, ארון וחיווט מתווספים בהמשך הבנייה.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:stretch">${opts.map(card).join('')}</div>
+    <div style="display:flex;gap:6px;margin-top:10px;justify-content:flex-end"><button data-again>🔄 3 חלופות אחרות</button><button data-x>ביטול</button></div>`);
+  { const bx = ov2.firstElementChild; bx.style.maxWidth = '1060px'; bx.style.width = '96%'; bx.style.maxHeight = '92vh'; bx.style.overflowY = 'auto'; bx.style.boxSizing = 'border-box'; }
+  ov2.querySelectorAll('[data-x]').forEach(b => b.onclick = () => ov2.remove());
+  ov2.querySelector('[data-again]').onclick = () => { ov2.remove(); wizAiBuild(zid); };
+  ov2.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+    const c = opts[+b.dataset.pick]; ov2.remove();
+    apply(c); save();
+    if (typeof wizBuildAll === 'function') wizBuildAll(true);
+    setTimeout(() => { aiTrimToPlan(z); if (typeof renderImp === 'function') renderImp(); }, 350);   /* לפני החיווט (700ms) */
+    uiToast('🤖 נבנה לפי החלופה שבחרת: ' + shortModel(c.spk.nm) + (c.sub ? ' + ' + shortModel(c.sub.nm) : '') + ' — הפריסה על התכנית, והשורות נכנסו להצעת המחיר שבתחתית המסך', 7000);
+  });
+}
+/* בנייה "על יבש" של חלופה: מריצים את המנוע האמיתי (buildZoneSystem + aiTrimToPlan) על המצב החי בלי שמירה ובלי ציור,
+   אוספים את המוקדים והשורות שנוספו, ומחזירים הכול לקדמותו — אותם אובייקטים, ותוכן שהשתנה משוחזר מהעתק.
+   כך התרשים והמחיר שבכרטיס הם בדיוק מה שייבנה בלחיצה על "בחר" */
+function aiSimLayout(z, applyFn, c) {
+  const pairs = arr => (arr || []).map(x => [x, JSON.stringify(x)]);
+  const back = ps => ps.map(([x, js]) => { if (JSON.stringify(x) !== js) { for (const k of Object.keys(x)) delete x[k]; Object.assign(x, JSON.parse(js)); } return x; });
+  const sN = pairs(P.nodes), sC = pairs(P.cables), sZ = pairs(P.zones), sI = pairs(impItems);
+  const pKeys = new Set(Object.keys(P)), pPrim = {}; for (const k of pKeys) { const v = P[k]; if (v == null || typeof v !== 'object') pPrim[k] = v; }
+  const g = { save: window.save, render: window.render, renderImp: window.renderImp, alert: window.alert, uiToast: window.uiToast, bar: window.zoneBuildBar, af: window.__autoFlow }, d0 = dockOpen, d1 = dockMin;
+  const out = { pts: [], total: 0, nTop: 0, nSub: 0, err: '' };
+  try {
+    window.save = window.render = window.renderImp = window.uiToast = window.zoneBuildBar = () => {}; window.alert = m => { out.err = String(m).slice(0, 120); }; window.__autoFlow = true;
+    const n0 = new Set(P.nodes), i0 = new Set(impItems);
+    applyFn(); buildZoneSystem(z.id); aiTrimToPlan(z);
+    const subNm = c.sub ? String(c.sub.nm).slice(0, 40) : null;
+    for (const n of P.nodes) if (!n0.has(n) && n.kind === 'point') { const isSub = !!subNm && String(n.name || '').startsWith(subNm); out.pts.push({ x: 2200 - n.x - 20, y: n.y + 24, aim: n.aim, disp: +n.disp || 0, sub: isSub }); if (isSub) out.nSub++; else out.nTop++; }
+    for (const it of impItems) if (!i0.has(it)) out.total += (+it.price || 0) * (+it.qty || 0);
+  } catch (e) { out.err = out.err || String(e.message || e).slice(0, 120); }
+  finally {
+    window.save = g.save; window.render = g.render; window.renderImp = g.renderImp; window.alert = g.alert; window.uiToast = g.uiToast; window.zoneBuildBar = g.bar; window.__autoFlow = g.af; dockOpen = d0; dockMin = d1;
+    P.nodes = back(sN); P.cables = back(sC); P.zones = back(sZ); const ii = back(sI); impItems.length = 0; impItems.push(...ii);
+    for (const k of Object.keys(P)) if (!pKeys.has(k)) delete P[k];
+    for (const k in pPrim) if (P[k] !== pPrim[k]) P[k] = pPrim[k];
+  }
+  return out;
+}
+/* המסגרת של תרשים האזור: גבולות האזור + שוליים */
+function aiZoneBox(z) { const b = zoneBounds(z), m = Math.max(b.W, b.H) * 0.08 + 6; return { x: b.L - m, y: b.T - m, w: b.W + 2 * m, h: b.H + 2 * m }; }
+/* חיתוך של תכנית הרקע סביב האזור — תמונה קטנה אחת לכל הכרטיסים (לא מוטמע ה-data-URL המלא שלוש פעמים). בלי רקע / תכנית מסובבת → null */
+function aiZoneThumb(z) {
+  return new Promise(res => {
+    if (!P.bg || P.bgRot) return res(null);
+    const im = new Image(); im.onerror = () => res(null);
+    im.onload = () => { try {
+      const vb = aiZoneBox(z), k = im.naturalWidth / (P.bgW || 1400), sc = Math.min(1.6, 560 / (vb.w * k));
+      const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(vb.w * k * sc)); cv.height = Math.max(1, Math.round(vb.h * k * sc));
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.imageSmoothingQuality = 'high';
+      g.drawImage(im, (vb.x - bgLeft()) * k, (vb.y - bgTop()) * k, vb.w * k, vb.h * k, 0, 0, cv.width, cv.height);
+      res(cv.toDataURL('image/jpeg', 0.72)); } catch (e) { res(null); } };
+    im.src = P.bg;
+  });
+}
+/* תרשים חלופה: התכנית (אם יש) בהירה, גבול האזור, טופים עם מניפת הקרנה לפי aim והפיזור, סאבים כריבועים */
+function aiOptSVG(z, sim, thumb) {
+  const vb = aiZoneBox(z), u = Math.max(vb.w, vb.h), col = zColor(z);
+  const poly = z.poly ? z.poly.map(p => p.x + ',' + p.y).join(' ') : (() => { const b = zoneBounds(z); return [[b.L, b.T], [b.L + b.W, b.T], [b.L + b.W, b.T + b.H], [b.L, b.T + b.H]].map(p => p.join(',')).join(' '); })();
+  const R = u * 0.2, r = u * 0.022;
+  const fan = p => { if (p.sub) return ''; if (p.aim == null) return `<circle cx="${p.x}" cy="${p.y}" r="${R * 0.6}" fill="#c9502e" fill-opacity=".12"/>`;
+    const a = p.aim * Math.PI / 180, hw = Math.min(75, Math.max(25, (p.disp || 90) / 2)) * Math.PI / 180, x1 = p.x + R * Math.cos(a - hw), y1 = p.y + R * Math.sin(a - hw), x2 = p.x + R * Math.cos(a + hw), y2 = p.y + R * Math.sin(a + hw);
+    return `<path d="M${p.x},${p.y} L${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 0 1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="#c9502e" fill-opacity=".16"/>`; };
+  const dot = p => p.sub ? `<rect x="${p.x - r * 1.15}" y="${p.y - r * 1.15}" width="${r * 2.3}" height="${r * 2.3}" rx="${r * 0.3}" fill="#534ab7" stroke="#fff" stroke-width="${r * 0.28}"/>` : `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#c9502e" stroke="#fff" stroke-width="${r * 0.28}"/>`;
+  return `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" style="width:100%;height:190px;display:block;background:#f7f5f0;border-radius:8px;direction:ltr" preserveAspectRatio="xMidYMid meet">
+    ${thumb ? `<image href="${thumb}" x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" opacity=".55" preserveAspectRatio="none"/>` : ''}
+    <clipPath id="aiz${z.id}"><polygon points="${poly}"/></clipPath>
+    <polygon points="${poly}" fill="${col}" fill-opacity=".08" stroke="${col}" stroke-width="${u * 0.006}" stroke-dasharray="${u * 0.02} ${u * 0.012}"/>
+    <g clip-path="url(#aiz${z.id})">${sim.pts.map(fan).join('')}</g>
+    ${sim.pts.map(dot).join('')}
+    ${sim.pts.length ? '' : `<text x="${vb.x + vb.w / 2}" y="${vb.y + vb.h / 2}" text-anchor="middle" font-size="${u * 0.05}" fill="#8a8377">אין תצוגת פריסה</text>`}
+  </svg>`;
 }
 /* הכמות של ה-AI גוברת על חישוב הכיסוי של המנוע: אחרי ההצבה משאירים N רמקולים מפוזרים אחיד (לפי זווית סביב מרכז האזור) ו-N סאבים */
 function aiTrimToPlan(z) {
@@ -19605,7 +19686,7 @@ function aiTrimToPlan(z) {
   if (removed) { render(); save(); }
   return removed;
 }
-window.wizAiBuild = wizAiBuild; window.aiTrimToPlan = aiTrimToPlan;
+window.wizAiBuild = wizAiBuild; window.aiTrimToPlan = aiTrimToPlan; window.aiSimLayout = aiSimLayout; window.aiOptSVG = aiOptSVG;
 
 /* פתיחת הדוח ישירות על חלק מסוים: cust / elec / inst / all */
 function exportReportPart(part) { window.__rpTab = part || 'cust'; exportPDF(); }
