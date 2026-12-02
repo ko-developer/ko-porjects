@@ -18228,9 +18228,11 @@ function zoneKitConfirm(zname, idx, opt) {
   };
   /* שמירת הקיט כפי שנערך כאן (כמויות, פריטים שהוחלפו, שורות שאופסו = נמחקות) בחזרה לרשימת הקיטים */
   { const sk = ov.querySelector('[data-savekit]');
-    if (sk) sk.onclick = () => {
+    if (sk) sk.onclick = async () => {
       const items = cur.filter(x => x.qty > 0 && x.name).map(x => ({ key: x.key || undefined, name: x.name, qty: x.qty }));
       if (!items.length) { uiToast('אין שורות לשמור — כל הכמויות 0'); return; }
+      /* אורי (2.12.2026): שאלת וידוא — העדכון משנה את הקיט עצמו ברשימת הקיטים (לכל פרויקט שישתמש בו), לא רק את ההצעה הזו */
+      if (!(await uiConfirm('לשנות את הכמויות של הקיט "' + k.name.slice(0, 40) + '" ברשימת הקיטים?\nהקיט עצמו יתעדכן — כל שימוש בו מעכשיו, בכל פרויקט, יהיה עם הכמויות האלה (' + items.length + ' שורות).\nכדי לשנות רק בפרויקט הזה — בטל, והוסף את הקיט להצעה בלי לעדכן אותו.', { okText: 'כן, עדכן את הקיט', cancelText: 'ביטול' }))) return;
       store.userKits = store.userKits || [];
       const ui2 = store.userKits.indexOf(k);
       if (ui2 >= 0) k.items = items;   /* קיט שלי — מתעדכן במקום */
