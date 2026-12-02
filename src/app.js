@@ -4280,6 +4280,17 @@ function nodeIconGeo(n) {
   if (el && cv) { const r = el.getBoundingClientRect(), c = cv.getBoundingClientRect(), Z = getZ() || 1; if (r.width > 0) return { x: (r.left + r.width / 2 - c.left) / Z, y: (r.top + r.height / 2 - c.top) / Z, r: Math.max(r.width, r.height) / Z / 2 }; }
   return { x: 2200 - n.x - 20, y: n.y + 24, r: 21 };
 }
+/* רוחב הסאב במטרים לציור האייקון בקנה מידה: (1) מידות הארגז מטבלת הנתונים (dims: 'W x H x D mm' — הגדול בין הרוחב לעומק);
+   (2) אין מידות — הערכה לפי קוטר האלמנט שבשם / בנתונים (ארגז ≈ 1.25 × הקוטר, כפול ≈ ×1.9). לציור בלבד, לא נתון טכני;
+   (3) לא ידוע — 0.65 מ׳ */
+function spkIconM(n) {
+  const full = typeof nodeFullName === 'function' ? nodeFullName(n) : n.name, d = (typeof spkDataN === 'function' ? spkDataN(n) : null) || {};
+  const dm = /(\d{2,4})\s*[x×]\s*(\d{2,4})\s*[x×]\s*(\d{2,4})\s*mm/i.exec(d.dims || '');
+  if (dm) return Math.min(1.6, Math.max(0.3, Math.max(+dm[1], +dm[3]) / 1000));
+  const txt = String(d.drv || '') + ' ' + String(full || ''), im = /(\d{1,2}(?:\.\d)?)\s?(?:אינץ|אינצ|''|"|״|inch|in\b)/i.exec(txt);
+  if (im && +im[1] >= 6 && +im[1] <= 24) { const dbl = /\b2\s?[x×]\s?\d{2}|double|כפול|\b[A-Z]{0,3}2(?:15|18|21)\b/i.test(txt); return Math.min(1.6, Math.max(0.3, +im[1] * 0.0254 * 1.25 * (dbl ? 1.9 : 1))); }
+  return 0.65;
+}
 /* רמקול שהוא חלק מליין אראיי (אחד מתחת לשני): אלמנט שטוח ורחב — כמו ארון ליין אראיי בחזית */
 function cplLineMember(n) { return !!(n.att && n.att.cpl === 'line' && byId(n.att.id)) || P.nodes.some(o => !o.hidden && o.att && o.att.id === n.id && o.att.cpl === 'line'); }
 function spkLineIcon(mc) {
@@ -4837,9 +4848,23 @@ function renderNodes() {
        בזום גבוה האייקון לא מתנפח ומכסה את השרטוט. ההקטנה סביב מרכז האייקון, כך שהמיקום (2200-x-20, y+24) לא זז */
     if (isMini) {
       const Zn = getZ() || 1, mic = d.querySelector('.mic');
-      const want = P.scale ? Math.min(30 / Zn, Math.max(16 / Zn, (/סאב|\bsub|וופר/i.test(n.name) ? 0.7 : 0.5) / P.scale)) : 30 / Zn;
-      const k = Math.min(1, want / 30);
-      if (k < 0.999 && mic) { d.style.transformOrigin = '20px ' + (mic.offsetTop + mic.offsetHeight / 2) + 'px'; d.style.transform = 'scale(' + k.toFixed(3) + ')'; }
+      if (P.scale && mic && (d.classList.contains('subico') || d.classList.contains('cpltop') || isSpkPtype(n))) {
+        /* אורי (2.12.2026): "האייקון של הסאב גדול מדי ביחס למידותיו האמיתיות ביחס לתכנית, והאייקון של הטופ צריך לגדול קצת".
+           בתכנית מכוילת הגודל נקבע כאן לפי מידות אמיתיות (ולא במכפילי ה-CSS ×1.5 / ×1.75 לסאב ו-×0.82 לטופ שעליו — הם מנוטרלים):
+           סאב — רוחב הארגז האמיתי (spkIconM); טופ — סמל של 0.6 מ׳ (קצת יותר מקודם), כי טופ קטן בגודל אמיתי לא היה נראה.
+           טופ שיושב על סאב קטן ב-10%, והסאב שמתחתיו לפחות פי 1.35 ממנו — כדי ששניהם ייראו */
+        const px = m => m / P.scale, clamp = (v, lo, hi) => Math.min(hi / Zn, Math.max(lo / Zn, v));
+        const isSub = d.classList.contains('subico'), topS = clamp(px(0.6), 20, 34);
+        let S = isSub ? clamp(px(spkIconM(n)), 22, 46) : topS * (d.classList.contains('cpltop') ? 0.9 : 1);
+        if (isSub && d.classList.contains('cplsub')) S = Math.max(S, topS * 0.9 * 1.35);
+        mic.style.transform = 'none';
+        const k = S / 30;
+        if (Math.abs(k - 1) > 0.001) { d.style.transformOrigin = '20px ' + (mic.offsetTop + mic.offsetHeight / 2) + 'px'; d.style.transform = 'scale(' + k.toFixed(3) + ')'; }
+      } else {
+        const want = P.scale ? Math.min(30 / Zn, Math.max(16 / Zn, 0.5 / P.scale)) : 30 / Zn;
+        const k = Math.min(1, want / 30);
+        if (k < 0.999 && mic) { d.style.transformOrigin = '20px ' + (mic.offsetTop + mic.offsetHeight / 2) + 'px'; d.style.transform = 'scale(' + k.toFixed(3) + ')'; }
+      }
     }
   }
   /* ידית סיבוב לרמקול הנבחר — גרירה ישירה, ללא כפתור */
