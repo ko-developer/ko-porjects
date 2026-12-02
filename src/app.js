@@ -2973,6 +2973,7 @@ function render() {
   if (dockOpen) renderImp();
   $('#tabNode').classList.toggle('active', ui.tab === 'node');
   $('#tabCable').classList.toggle('active', ui.tab === 'cable');
+  pinHudSync();
   save();
 }
 
@@ -16594,6 +16595,7 @@ function offerSecRows(list, rowFn) {   /* ממיין לפי חלקי ההצעה 
   return h;
 }
 function renderImp() {
+  try { pinHudSync(); } catch (e) {}
   dockOpen = true;
   const dk = $('#dock');
   dk.style.display = 'block';
@@ -19000,6 +19002,34 @@ function zoneSpkPin(zid, isSub) {
   togglePin(it.iid);
   if (!was) uiToast('📌 לחץ על התכנית להצבת ' + (isSub ? 'סאב' : 'רמקול') + ' — כל נקירה מוסיפה אחד להצעה · Esc לסיום');
 }
+/* ===== 📌 מצב נקירה ברור (אורי, 2.12.2026: "כשאני במצב של ניקור האייקון שאני עובד איתו לא ברור מספיק — אני צריך שיהיה ברור שאני במצב נקירה של מוצר") =====
+   עד עכשיו הסימן היחיד היה תג קטן בסרגל ההצעה וסמן צלב. עכשיו, כל עוד pinMode פעיל: (1) פס כתום גדול מעל התכנית עם שם המוצר, כמה הוצבו וכפתור "סיים";
+   (2) מסגרת כתומה מהבהבת סביב התכנית; (3) סמן עכבר בצורת נעץ, ותווית עם שם המוצר שצמודה לסמן.
+   pinHudSync נקרא מכל render / renderImp — לא תלוי באיזה מקום בקוד הפעיל או כיבה את המצב */
+function pinHudSync() {
+  const it = pinMode && typeof impItems !== 'undefined' ? impItems.find(x => x.iid === pinMode.iid) : null;
+  let hud = document.getElementById('pinHud'), tag = document.getElementById('pinTag');
+  if (!it) { document.body.classList.remove('pinning'); if (hud) hud.remove(); if (tag) tag.remove(); return; }
+  if (!document.getElementById('pinCss')) { const st = document.createElement('style'); st.id = 'pinCss';
+    const cur = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M17 32 C17 32 6 20 6 12.5 A11 11 0 0 1 28 12.5 C28 20 17 32 17 32Z' fill='%23ff5a1f' stroke='%23fff' stroke-width='2.2'/%3E%3Ccircle cx='17' cy='12.5' r='4.2' fill='%23fff'/%3E%3C/svg%3E\") 17 32, crosshair";
+    st.textContent = '@keyframes pinFrame{0%,100%{outline-color:#ff5a1f}50%{outline-color:#ffd0a6}}@keyframes pinHudIn{from{transform:translate(-50%,-14px);opacity:0}to{transform:translate(-50%,0);opacity:1}}'
+      + 'body.pinning #canvasWrap{outline:4px solid #ff5a1f;outline-offset:-4px;animation:pinFrame 1.1s ease-in-out infinite}'
+      + 'body.pinning #canvas,body.pinning #canvas .node,body.pinning #canvas .unit,body.pinning #canvasWrap{cursor:' + cur + ' !important}'
+      + '#pinHud{position:fixed;left:50%;transform:translateX(-50%);z-index:125;background:#ff5a1f;color:#fff;border-radius:12px;padding:8px 10px 8px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 28px rgba(0,0,0,.35);direction:rtl;font-size:14px;max-width:calc(100vw - 40px);animation:pinHudIn .2s ease-out}'
+      + '#pinHud b{font-size:15px}#pinHud small{opacity:.92;font-size:12px;white-space:nowrap}#pinHud button{background:#fff;color:#b3320b;border:none;border-radius:8px;padding:5px 12px;font-weight:800;cursor:pointer;white-space:nowrap}'
+      + '#pinTag{position:fixed;z-index:126;pointer-events:none;background:#1a1e28;color:#fff;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.35);display:none;direction:rtl}';
+    document.head.appendChild(st);
+    document.addEventListener('mousemove', e => { const t = document.getElementById('pinTag'); if (!t) return; const over = !!(e.target && e.target.closest && e.target.closest('#canvasWrap')); t.style.display = over ? 'block' : 'none'; if (over) { t.style.left = (e.clientX + 20) + 'px'; t.style.top = (e.clientY + 6) + 'px'; } }, true); }
+  document.body.classList.add('pinning');
+  const nm = (typeof shortModel === 'function' && shortModel(it.name)) || String(it.name || '').slice(0, 34), toRack = it.dest === 'unit' || it.dest === 'panelUnit';
+  const placed = +it.placed || 0, qty = +it.qty || 0;
+  if (!hud) { hud = document.createElement('div'); hud.id = 'pinHud'; document.body.appendChild(hud); }
+  const hdr = document.querySelector('header'); hud.style.top = ((hdr ? hdr.getBoundingClientRect().bottom : 100) + 10) + 'px';
+  hud.innerHTML = '<span style="font-size:20px">📌</span><div style="line-height:1.3"><b>מצב נקירה — ' + esc(nm) + '</b><br><small>' + (toRack ? 'לחץ על הארון שבו היחידה תותקן' : 'כל לחיצה על התכנית מציבה אחד') + (qty ? ' · הוצבו ' + placed + ' מתוך ' + qty : '') + '</small></div><button onclick="pinMode=null;document.body.style.cursor=\'\';render()" title="סיום הנקירה (גם Esc)">⏹ סיים · Esc</button>';
+  if (!tag) { tag = document.createElement('div'); tag.id = 'pinTag'; document.body.appendChild(tag); }
+  tag.textContent = '📌 ' + nm;
+}
+window.pinHudSync = pinHudSync;
 function togglePin(iid) {
   pinMode = (pinMode && pinMode.iid === iid) ? null : { iid };
   wireMode = null; wireStock = null; connPin = null; /* מצב אחד בלבד בכל רגע */

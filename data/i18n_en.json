@@ -7720,4 +7720,12 @@
 "שלידו":"next to it",
 "משיכת הצעת מחיר קיימת מה-ERP":"Pulling an existing quote from the ERP",
 "בחר את ההצעה":"Select the quote",
-"הפריטים נכנסים לטבלת ההצעה ומוכנים להצבה על התכנית":"The items enter the quote table and are ready for placement on the plan"}
+"הפריטים נכנסים לטבלת ההצעה ומוכנים להצבה על התכנית":"The items enter the quote table and are ready for placement on the plan",
+"סיום הנקירה":"Finish Tapping",
+"מצב נקירה":"Tap Mode",
+"לחץ על הארון שבו היחידה תותקן":"Tap the rack where the unit will be installed",
+"כל לחיצה על התכנית מציבה אחד":"Each tap on the plan places one",
+"במצב נקירה":"In click-placement mode",
+"מופיע פס כתום מעל התכנית עם שם המוצר":"An orange bar appears above the plan with the product name",
+"כל לחיצה מציבה אחד":"Each click places one",
+"או Esc יוצאים מהמצב":"Press Esc to exit the mode"}
