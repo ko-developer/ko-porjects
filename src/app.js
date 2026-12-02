@@ -15952,7 +15952,7 @@ function dockSearchResults(q) {
     res.push({ type: 'kit', i, name: k.name, n: (k.items || []).length, brand: srchBrand(k.name) || srchBrand((k.items || []).map(x => x.name).join(' ')) });
   });
   const addItem = (name, key) => {
-    if (res.length >= CAP || seen.has(name) || !hit(name)) return;
+    if (res.length >= CAP || seen.has(name) || !hit(name + ' ' + (key || ''))) return;   /* גם לפי מק"ט (SFM1KO) — לא רק לפי השם */
     seen.add(name); res.push({ type: 'item', name, key });
   };
   for (const k of [...K, ...userK]) for (const x of (k.items || [])) addItem(x.name, x.key);
