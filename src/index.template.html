@@ -357,12 +357,12 @@ html.lang-en #langBtn{font-family:inherit}
     <button onclick="fitView()" title="הצג את כל התכנית">⤢</button>
   </div>
   <div class="dd">
-    <button data-guest-hide-menu onclick="this.parentElement.classList.toggle('open');event.stopPropagation()">ייצוא ▾</button>
+    <button onclick="this.parentElement.classList.toggle('open');event.stopPropagation()">ייצוא ▾</button>
     <div class="ddm">
       <button onclick="exportDXF();this.closest('.dd').classList.remove('open')" title="DXF נפתח ישירות ב-AutoCAD (File → Open); שמירה כ-DWG משם">📐 שרטוט ל-AutoCAD (DXF)</button>
       <button onclick="exportPlanPDF();this.closest('.dd').classList.remove('open')" title="דף ה-PDF המקורי של התכנית + האזורים, הכבלים והמוקדים כקווים וקטוריים — לייבוא ב-AutoCAD (PDFIMPORT)">📄 תכנית ל-AutoCAD (PDF וקטורי)</button>
       <button onclick="exportJSON();this.closest('.dd').classList.remove('open')">💾 ייצוא פרויקט (JSON)</button>
-      <button onclick="exportBackup();this.closest('.dd').classList.remove('open')">🗄 גיבוי מלא — כל הפרויקטים · Full Backup</button>
+      <button data-owner-only onclick="exportBackup();this.closest('.dd').classList.remove('open')">🗄 גיבוי מלא — כל הפרויקטים · Full Backup</button>
       <button onclick="exportReportPart('cust');this.closest('.dd').classList.remove('open')">🏠 דוח — תכנית והדמיה ללקוח</button>
       <button onclick="exportReportPart('elec');this.closest('.dd').classList.remove('open')">⚡ דוח — תכנית הדרכה לחשמלאי</button>
       <button onclick="exportReportPart('inst');this.closest('.dd').classList.remove('open')">🔧 דוח — תכנית הדרכה למתקין</button>
@@ -371,16 +371,16 @@ html.lang-en #langBtn{font-family:inherit}
     </div>
   </div>
   <div class="dd">
-    <button data-guest-hide-menu onclick="this.parentElement.classList.toggle('open');event.stopPropagation()">ייבוא ▾</button>
+    <button onclick="this.parentElement.classList.toggle('open');event.stopPropagation()">ייבוא ▾</button>
     <div class="ddm">
       <button onclick="importJSON();this.closest('.dd').classList.remove('open')">📄 ייבוא פרויקט (JSON)</button>
-      <button onclick="importBackup();this.closest('.dd').classList.remove('open')">🗄 שחזור מגיבוי מלא · Restore Backup</button>
-      <button onclick="erpQuotesDialog();this.closest('.dd').classList.remove('open')" title="בחירת הצעת מחיר קיימת ב-ERP — הפריטים נטענים להצעה ומוכנים להצבה על התכנית">🧾 משיכת הצעת מחיר מ-ERP</button>
+      <button data-owner-only onclick="importBackup();this.closest('.dd').classList.remove('open')">🗄 שחזור מגיבוי מלא · Restore Backup</button>
+      <button data-erp-pull onclick="erpQuotesDialog();this.closest('.dd').classList.remove('open')" title="בחירת הצעת מחיר קיימת ב-ERP — הפריטים נטענים להצעה ומוכנים להצבה על התכנית">🧾 משיכת הצעת מחיר מ-ERP</button>
       <button onclick="$('#specIn').click();this.closest('.dd').classList.remove('open')">📋 ייבוא מפרט / הצעת מחיר</button>
       <button onclick="sndRepPick();this.closest('.dd').classList.remove('open')" title="דוח סימולציה של תכנון סאונד (K&F / EASE / ArrayCalc) עם דפי מפרט — מוצרים, כמויות, מגברים ואביזרים ישר להצעה ולתכנית">🔊 ייבוא דוח תכנון סאונד — דוח EASE (PDF)</button>
-      <button onclick="showErp();this.closest('.dd').classList.remove('open')">🗂 פרויקטים מאושרים (ERP)</button>
+      <button data-erp-pull onclick="showErp();this.closest('.dd').classList.remove('open')">🗂 פרויקטים מאושרים (ERP)</button>
       <button onclick="showKits();this.closest('.dd').classList.remove('open')">🧰 קיטים מוכנים (ERP)</button>
-      <button onclick="$('#itemsIn').click();this.closest('.dd').classList.remove('open')">📦 ייבוא פריטים מ-ERP (JSON)</button>
+      <button data-owner-only onclick="$('#itemsIn').click();this.closest('.dd').classList.remove('open')">📦 ייבוא פריטים מ-ERP (JSON)</button>
     </div>
   </div>
   <div class="dd" id="zoneDd" style="display:none" title="האזור שעובדים עליו עכשיו — לחיצה פותחת את רשימת כל האזורים">

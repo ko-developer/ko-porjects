@@ -3099,9 +3099,12 @@ function applySharedMode() {
      בלי הסימון הזה ה-CSS של body.shared הסתיר אותם מכל מי שאינו הבעלים, גם כשהשרת כבר הרשה */
   if (AUTH.user.canErpOffers) document.body.classList.add('erpoffers');
   /* לפי data-guest-hide* ולא לפי הטקסט: באנגלית שכבת התרגום כבר החליפה אותו (src/i18n.js). הטקסט נשאר גיבוי לכפתורים ישנים */
-  document.querySelectorAll('header [data-guest-hide-menu]').forEach(b => { b.parentElement.style.display = 'none'; });
+  /* אורי (2.12.2026): "תפתח את אפשרויות הייצוא והייבוא למשתמש חיצוני כמו אלדד" — התפריטים ייצוא ▾ / ייבוא ▾ פתוחים לכל משתמש.
+     נשארים לבעלים בלבד (data-owner-only): גיבוי מלא ושחזור מגיבוי של כל הפרויקטים, וייבוא קטלוג הפריטים מה-ERP — הם נוגעים לכל המערכת, לא לפרויקט.
+     פריטי ה-ERP (data-erp-pull: משיכת הצעת מחיר, פרויקטים מאושרים) — רק למי שהותר לו למשוך מה-ERP (canErpPull); השרת בודק בכל מקרה */
+  document.querySelectorAll('header [data-owner-only]').forEach(b => { b.style.display = 'none'; });
+  if (!AUTH.user.canErpPull) document.querySelectorAll('header [data-erp-pull]').forEach(b => { b.style.display = 'none'; });
   document.querySelectorAll('header [data-guest-hide]').forEach(b => { b.style.display = 'none'; });
-  document.querySelectorAll('header .dd > button').forEach(b => { if (/^(ייצוא|ייבוא)/.test(b.textContent.trim())) b.parentElement.style.display = 'none'; });
   const st = document.getElementById('studioLink'); if (st) st.style.display = 'none';
   document.querySelectorAll('header button').forEach(b => { if (/הדפסה|הגדרות תכנית/.test(b.textContent)) b.style.display = 'none'; });
 }
