@@ -18626,7 +18626,9 @@ function buildZoneSystem(zid) {
     /* היקפי — רמקולים סביב כל הקירות הסגורים במרווח קבוע, מכוונים פנימה */
     const sdR = sdSpacing(z, spk, 'ring'), spacingM = sdR.spacingM;
     z._design = { top: { spacing: spacingM, why: sdR.why, splLimited: sdR.splLimited } };
-    const pts = ringPts(z, spacingM * pxPerM);
+    /* חלופת AI: המיקומים כבר חושבו לפיזור אחיד ולכיסוי מלא (aiCoverLayout) — חד-פעמי, נמחק עם השימוש */
+    const aiP = z._aiPts; delete z._aiPts;
+    const pts = aiP && aiP.length ? aiP : ringPts(z, spacingM * pxPerM);
     if (!pts.length) { alert('אין קירות סגורים לאזור (בדוק הגדרות קירות).'); return; }
     const it = { on: true, qty: pts.length, name: spk, src: 'מערכת אוטו · ' + z.name, key: z._spkKey || '', dest: 'point', cat: 'other', u: 1, iid: uid('i'), zones: { [z.name]: pts.length }, placed: pts.length, added: true };
     autoPrice(it); impItems.push(it);
@@ -19534,20 +19536,24 @@ async function wizAiBuild(zid) {
   const srcs = (typeof zoneOwnSources === 'function' ? zoneOwnSources(z) : []).map(k => (SRC_LBL[k] || k));
   const ceil = z.ceil ?? (P.room && P.room.ceil) ?? '';
   const catTxt = cat.map(r => [r.k, r.nm, '₪' + r.pr, 'מלאי ' + r.st, r.sub ? 'SUB' : r.act ? 'ACTIVE' : 'TOP', r.w ? r.w + 'W@' + (r.o || 8) + 'Ω' : 'W?', r.sens ? r.sens + 'dB' : '', r.max ? 'max' + r.max : '', r.h && r.v ? r.h + 'x' + r.v + '°' : '', r.brand, r.inc === true ? 'מתקן בקופסה' : r.inc === false ? 'בלי מתקן' : ''].filter(Boolean).join(' | ')).join('\n');
+  /* i18n-ignore */
   const prompt = `אתה מתכנן מערכות סאונד להתקנות קבע בחברת KO (ישראל). בחר מהקטלוג שלנו (רק מוצרים מהרשימה, לפי המק"ט) מערכת לאזור אחד, לפי כללי הבית:
 - מגברים לא בוחרים — המנוע בוחר אוטומטית לפי הכלל (הספק מגבר ×1.5–×2 מהרמקולים, KT→DYNAMIQ, אף פעם לא DAP). אתה בוחר רק רמקול ראשי (TOP), סאב (אם צריך) וכמויות.
-- כמות הטופים לפי שטח, גובה תקרה, פיזור הדגם ויעד העוצמה של התכלית (רקע ~72dB, מסעדה ~80-85, בר ~90-95, מועדון/רחבה 100+). סאב: למוזיקה/בר/מועדון כן, לרקע שקט לא; לכל ~80 מ"ר לפחות סאב אחד כשצריך בס.
+- הפיזור תמיד אחיד והכיסוי לכל החלל: המנוע מפזר את הטופים באופן שווה סביב הקירות, מכוון כל אחד לחלק שלו, ומוסיף יחידות אם הכמות שנתת לא מכסה את כל האזור. תן כמות שמכסה את כל השטח לפי זווית הפיזור של הדגם.
+- כמות הטופים לפי שטח, גובה תקרה, פיזור הדגם ויעד העוצמה של התכלית (רקע ~72dB, מסעדה ~80-85, בר ~90-95, מועדון/רחבה 100+).
+- סאב תמיד: אנחנו תמיד מציעים סאב במערכת, בכל תכלית — גם במוזיקת רקע. בכל חלופה חייב להיות סאב (לפחות אחד; לכל ~80 מ"ר לפחות סאב אחד), באותו מותג של הטופ אם יש כזה במלאי. היוצא מן הכלל היחיד: רמקולי חוץ (רמקול סלע / גינה / התקנה בחצר פתוחה) — שם בלי סאב.
 - העדף מלאי זמין, אותו מותג לטופ ולסאב, ומחיר סביר לתכלית. ALPHA (ACTIVE) רק אם באמת מתאים; מגבר לא נדרש לרמקול ACTIVE אבל נדרשת נקודת חשמל.
-- הצע בדיוק 3 חלופות ששונות זו מזו באמת — דגם אחר, תפיסת פריסה אחרת או רמת עוצמה/מחיר אחרת (לא אותו דגם בכמות אחרת): אחת חסכונית, אחת מומלצת ואחת ברמה גבוהה יותר. לכל אחת כותרת קצרה ומשפט שמסביר למי היא מתאימה.
+- קודם קבע את גודל הרמקול (קוטר הוופר באינץ') שמתאים לאזור ולתכלית, ואז הצע בדיוק 3 חלופות באותו גודל או בגודל סמוך (למשל שלושתן 5 אינץ', או 5–6.5) — לא 3 אינץ' מול 8 אינץ'. החלופות שונות בדגם / במותג / ברמת המחיר (לא אותו דגם בכמות אחרת): אחת חסכונית, אחת מומלצת ואחת ברמה גבוהה יותר. לכל אחת כותרת קצרה ומשפט שמסביר למי היא מתאימה.
 - אל תמציא מק"טים. ענה ב-JSON בלבד, בלי טקסט לפני/אחרי, במבנה:
-{"options":[{"title":"כותרת קצרה","tag":"budget"|"best"|"premium","why":"משפט — למי החלופה מתאימה","spk":{"key":"מק\"ט","qty":מספר,"height_m":מספר,"why":"משפט"},"sub":{"key":"מק\"ט","qty":מספר,"why":"משפט"} או null,"place":"ring"|"wall"|"corners","notes":["הערות קצרות למתכנן"]}, …]}
-"place": ring = סביב האזור/פיזור אחיד, wall = לאורך קיר אחד, corners = 4 פינות (רחבה/פורגראונד).
+{"size_inch":מספר,"options":[{"title":"כותרת קצרה","tag":"budget"|"best"|"premium","why":"משפט — למי החלופה מתאימה","spk":{"key":"מק\"ט","qty":מספר,"height_m":מספר,"why":"משפט"},"sub":{"key":"מק\"ט","qty":מספר,"why":"משפט"} או null,"place":"ring"|"corners","notes":["הערות קצרות למתכנן"]}, …]}
+"place": ring = פיזור אחיד סביב האזור (ברירת המחדל), corners = 4 פינות מכוונות למרכז (רחבה/פורגראונד בלבד).
 
 האזור: "${z.name}" · תכלית: ${z.usage} · שטח ${area.toFixed(0)} מ"ר · תקרה ${ceil || '?'} מ׳ · מקורות נגינה: ${srcs.join(', ') || 'לא הוגדרו'}${P.room && P.room.absorb != null ? ' · ספיגה אקוסטית ' + P.room.absorb + '/10' : ''}
 ${(P.zones || []).length > 1 ? 'אזורים אחרים בפרויקט: ' + (P.zones || []).filter(x => x.id !== z.id).map(x => x.name + ' (' + (x.usage || '?') + (x._spk ? ', נבחר ' + shortModel(x._spk) : '') + ')').join(', ') + ' — אם אפשר, אותו מותג/משפחה.' : ''}
 
 קטלוג (מק"ט | שם | מחיר | מלאי | סוג | הספק | רגישות | SPL מקס | פיזור | מותג | מתקן):
 ${catTxt}`;
+  /* i18n-ignore-end */
   const ov = uiModal('<b style="font-size:14px">🤖 Claude מתכנן מערכת ל"' + esc(z.name) + '"…</b><p class="muted" style="font-size:12px;margin:8px 0">שולח את נתוני האזור, הקטלוג במלאי וכללי הבית, ומבקש 3 חלופות. עד דקה.</p>');
   let plan;
   try {
@@ -19561,27 +19567,41 @@ ${catTxt}`;
   /* אורי (2.12.2026): "בבנה מערכת עם AI אני רוצה שתציג 3 אפשרויות, בצורה גרפית, ואת הפריסה שנאשר — תבנה ממנה הצעת מחיר".
      כל חלופה נבנית "על יבש" במנוע האמיתי (aiSimLayout) — התרשים מראה בדיוק איפה הרמקולים יוצבו, והמחיר הוא של השורות שהמנוע מוסיף להצעה */
   const raw = Array.isArray(plan.options) ? plan.options : plan.spk ? [plan] : [];
-  const opts = raw.map(o => { const spk = o && o.spk && byKey(o.spk.key); if (!spk) return null; return { o, spk, sub: o.sub && o.sub.key ? byKey(o.sub.key) : null, place: ['ring', 'wall', 'corners'].includes(o.place) ? o.place : 'ring' }; }).filter(Boolean).slice(0, 3);
+  const opts = raw.map(o => { const spk = o && o.spk && byKey(o.spk.key); if (!spk) return null; return { o, spk, sub: o.sub && o.sub.key ? byKey(o.sub.key) : null, place: o.place === 'corners' ? 'corners' : 'ring' }; }).filter(Boolean).slice(0, 3);
   if (!opts.length) { uiToast('🤖 המודל בחר מק"ט שלא בקטלוג — נסה שוב', 6000); return; }
-  const PL = { ring: 'פיזור סביב האזור', wall: 'לאורך קיר', corners: '4 פינות' };
+  const PL = { ring: 'פיזור אחיד סביב האזור', corners: '4 פינות' };
   const TAG = { budget: ['💰 חסכוני', '#6b6257'], best: ['⭐ מומלץ', '#0f6e56'], premium: ['🚀 רמה גבוהה', '#534ab7'] };
   const apply = c => {
     z._spk = c.spk.nm; z._spkKey = c.spk.k;
     if (c.sub) { z._sub = c.sub.nm; z._subKey = c.sub.k; } else { delete z._sub; delete z._subKey; }
-    z._place = c.place; z._aiPlan = { spk: c.o.spk, sub: c.sub ? c.o.sub : null, place: c.place, notes: c.o.notes, title: c.o.title, at: Date.now() };
+    z._place = c.place; z._aiPlan = { spk: c.lay ? { ...c.o.spk, qty: c.lay.n } : c.o.spk, sub: c.sub ? c.o.sub : null, place: c.place, notes: c.o.notes, title: c.o.title, at: Date.now() };
+    if (c.lay) z._aiPts = c.lay.pts.map(p => ({ ...p })); else delete z._aiPts;
     if (c.o.spk.height_m > 0) z._spkH = +c.o.spk.height_m;
   };
-  for (const c of opts) c.sim = aiSimLayout(z, () => apply(c), c);
+  /* אורי (2.12.2026): "ההצעות לא רלוונטיות — פיזור אמור להיות אחיד, כיסוי סאונד אמור להיות לכל החלל".
+     הכמות של ה-AI היא נקודת פתיחה: aiCoverLayout מפזר אחיד ומוסיף יחידות עד שכל האזור מכוסה; הכרטיס מציג את אחוז הכיסוי בפועל */
+  const smp = aiZoneSamples(z, 260);
+  for (const c of opts) {
+    c.model = aiCoverModel(z, c.spk.nm);
+    c.lay = c.place === 'ring' ? aiCoverLayout(z, c.spk.nm, Math.max(1, Math.round(+c.o.spk.qty || 1)), c.model, smp) : null;
+    const run = () => { c.sim = aiSimLayout(z, () => apply(c), c); c.stat = aiCoverStats(c.sim.pts.filter(p => !p.sub).map(p => ({ cx: p.x, cy: p.y, aim: p.aim || 0 })), c.model, smp); };
+    run();
+    /* "4 פינות" שמשאיר חלק מהאזור בלי כיסוי (אזור מוארך, מגרעות) — עוברים גם שם לפיזור האחיד: כל חלופה חייבת לכסות את כל החלל */
+    if (c.place === 'corners' && c.stat.cov < 0.95) { const lay = aiCoverLayout(z, c.spk.nm, Math.max(1, Math.round(+c.o.spk.qty || 1)), c.model, smp); if (lay && lay.cov > c.stat.cov) { c.place = 'ring'; c.lay = lay; run(); } }
+  }
+  delete z._aiPts;
   const thumb = await aiZoneThumb(z);
   const money = n => '₪' + Math.round(n).toLocaleString();
   const card = (c, ix) => { const t = TAG[c.o.tag] || ['חלופה ' + (ix + 1), '#6b6257'], sm = c.sim, nT = sm.nTop || +c.o.spk.qty || 0, nS = c.sub ? (sm.nSub || +c.o.sub.qty || 0) : 0;
     return `<div style="flex:1 1 270px;min-width:250px;border:2px solid ${c.o.tag === 'best' ? '#0f6e56' : '#e3ded3'};border-radius:12px;padding:10px;display:flex;flex-direction:column;background:#fff">
       <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span style="background:${t[1]};color:#fff;border-radius:999px;padding:2px 10px;font-size:11.5px;font-weight:700;white-space:nowrap">${t[0]}</span><b style="font-size:13.5px;flex:1">${esc(String(c.o.title || '').slice(0, 40))}</b></div>
-      ${aiOptSVG(z, sm, thumb)}
+      ${aiOptSVG(z, sm, thumb, c.model, c.stat, smp)}
       <div style="font-size:12.5px;line-height:1.55;margin-top:7px;flex:1">
         <div><b>🔊 ${esc(shortModel(c.spk.nm) || c.spk.nm.slice(0, 34))}</b> × <b>${nT}</b>${c.o.spk.height_m ? ' · גובה ' + (+c.o.spk.height_m).toFixed(1) + ' מ׳' : ''}<div class="muted" style="font-size:11px">${esc(c.spk.nm.slice(0, 60))} · ${esc(c.spk.k)} · ${money(c.spk.pr)} ליח׳ · מלאי ${c.spk.st}</div></div>
-        ${c.sub ? `<div style="margin-top:4px"><b>🔈 ${esc(shortModel(c.sub.nm) || c.sub.nm.slice(0, 34))}</b> × <b>${nS}</b><div class="muted" style="font-size:11px">${esc(c.sub.nm.slice(0, 60))} · ${esc(c.sub.k)} · ${money(c.sub.pr)} ליח׳ · מלאי ${c.sub.st}</div></div>` : '<div style="margin-top:4px" class="muted">בלי סאב</div>'}
+        ${c.sub ? `<div style="margin-top:4px"><b>🔈 ${esc(shortModel(c.sub.nm) || c.sub.nm.slice(0, 34))}</b> × <b>${nS}</b><div class="muted" style="font-size:11px">${esc(c.sub.nm.slice(0, 60))} · ${esc(c.sub.k)} · ${money(c.sub.pr)} ליח׳ · מלאי ${c.sub.st}</div></div>` : /סלע|rock|גינה|garden|חוץ|outdoor/i.test(c.spk.nm) ? '<div style="margin-top:4px" class="muted">בלי סאב — רמקול חוץ</div>' : '<div style="margin-top:4px;color:#c1121f;font-weight:700">⚠ בלי סאב — אצלנו כל מערכת פנים כוללת סאב. בקש ״3 חלופות אחרות״ או הוסף סאב אחרי הבנייה</div>'}
         <div style="margin-top:4px">📍 ${PL[c.place]}</div>
+        ${sm.pts.length ? `<div style="margin-top:4px;font-weight:700;color:${c.stat.cov >= 0.95 ? '#0f6e56' : c.stat.cov >= 0.85 ? '#8a5a00' : '#c1121f'}">${c.stat.cov >= 0.95 ? '✓' : '⚠'} כיסוי ${Math.round(c.stat.cov * 100)}% מהאזור · אחידות ±${c.stat.std.toFixed(1)} dB</div>` : ''}
+        ${c.lay && c.lay.n > c.lay.asked ? `<div style="font-size:11.5px;color:#8a5a00">ה-AI הציע ${c.lay.asked} — נוספו ${c.lay.n - c.lay.asked} כדי לכסות את כל האזור</div>` : ''}
         ${c.o.why || c.o.spk.why ? '<div class="muted" style="margin-top:4px;font-size:11.5px">' + esc(String(c.o.why || c.o.spk.why).slice(0, 220)) + '</div>' : ''}
         ${(c.o.notes || []).length ? '<details style="margin-top:4px;font-size:11.5px"><summary style="cursor:pointer;color:#6b6257">הערות למתכנן (' + Math.min(6, c.o.notes.length) + ')</summary><ul style="margin:4px 0 0;padding-inline-start:18px">' + c.o.notes.slice(0, 6).map(n => '<li>' + esc(String(n)) + '</li>').join('') + '</ul></details>' : ''}
         ${sm.err ? '<div style="margin-top:4px;font-size:11.5px;color:#c1121f">⚠ ' + esc(sm.err) + '</div>' : ''}
@@ -19591,8 +19611,8 @@ ${catTxt}`;
       <button class="primary" data-pick="${ix}" style="width:100%;background:#0f6e56;font-weight:700;padding:9px">✓ בחר — בנה והכנס להצעת המחיר</button>
     </div>`; };
   const ov2 = uiModal(`
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:15px;flex:1">🤖 ${opts.length} חלופות ל"${esc(z.name)}" — ${esc(z.usage)} · ${area.toFixed(0)} מ"ר</b><button data-x>✕</button></div>
-    <p class="muted" style="font-size:11.5px;margin:0 0 9px">התרשים מראה איפה המנוע יציב את הרמקולים באזור: <span style="color:#c9502e">●</span> טופ וכיוון הקרנה · <span style="color:#534ab7">■</span> סאב. בחירה בונה את הפריסה על התכנית ומכניסה אותה להצעת המחיר; מגברים, ארון וחיווט מתווספים בהמשך הבנייה.</p>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:15px;flex:1">🤖 ${opts.length} חלופות ל"${esc(z.name)}" — ${esc(z.usage)} · ${area.toFixed(0)} מ"ר${+plan.size_inch > 0 ? ' · רמקולים בגודל ' + (+plan.size_inch) + ' אינץ׳' : ''}</b><button data-x>✕</button></div>
+    <p class="muted" style="font-size:11.5px;margin:0 0 9px">התרשים מראה איפה המנוע יציב את הרמקולים באזור: <span style="color:#c9502e">●</span> טופ ושטח הכיסוי שלו · <span style="color:#534ab7">■</span> סאב · <span style="color:#1a1e28">▪</span> נקודה בלי כיסוי. הפיזור אחיד, והכמות מושלמת עד שכל החלל מכוסה. בחירה בונה את הפריסה על התכנית ומכניסה אותה להצעת המחיר; מגברים, ארון וחיווט מתווספים בהמשך הבנייה.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:stretch">${opts.map(card).join('')}</div>
     <div style="display:flex;gap:6px;margin-top:10px;justify-content:flex-end"><button data-again>🔄 3 חלופות אחרות</button><button data-x>ביטול</button></div>`);
   { const bx = ov2.firstElementChild; bx.style.maxWidth = '1060px'; bx.style.width = '96%'; bx.style.maxHeight = '92vh'; bx.style.overflowY = 'auto'; bx.style.boxSizing = 'border-box'; }
@@ -19632,6 +19652,65 @@ function aiSimLayout(z, applyFn, c) {
   }
   return out;
 }
+/* ===== פיזור אחיד וכיסוי מלא לחלופות ה-AI =====
+   מודל הכיסוי הוא זה של מפת ה-SPL שעל התכנית (renderCoverage): רמקול מכסה גזרה ברוחב זווית הפיזור שלו, עד המרחק שבו
+   הרמה יורדת 18 dB מתחת ליעד התכלית (רמת המקור נחתכת ליעד). נקודה "מכוסה" = בתוך גזרה של רמקול אחד לפחות ובטווח שלו */
+function aiCoverModel(z, spkName) {
+  const tgt = (typeof zoneSPL === 'function' && zoneSPL(z)) || 88, S = Math.min((guessSpl(spkName) || 120) - 20, tgt);
+  return { S, R: Math.min(60, Math.pow(10, (S - (tgt - 18)) / 20)) / (P.scale || 1 / 40), half: Math.min(guessDisp(spkName) || 90, 180) / 2 * Math.PI / 180 };
+}
+function aiZoneSamples(z, maxN) {
+  const b = zoneBounds(z), step = Math.max(3, Math.sqrt(b.W * b.H / (maxN || 260))), pts = [];
+  for (let y = b.T + step / 2; y < b.T + b.H; y += step) for (let x = b.L + step / 2; x < b.L + b.W; x += step) if (inZone(z, { x, y })) pts.push({ x, y });
+  return { pts, step };
+}
+/* spks = [{cx, cy, aim°}] → חלק האזור המכוסה, סטיית התקן של הרמה (dB) על פני האזור, והנקודות שלא מכוסות */
+function aiCoverStats(spks, model, smp) {
+  const { S, R, half } = model, mpp = P.scale || 1 / 40, unc = []; let cov = 0, sum = 0, sum2 = 0;
+  for (const p of smp.pts) { let e = 0, ok = false;
+    for (const sp of spks) { const dx = p.x - sp.cx, dy = p.y - sp.cy, d = Math.hypot(dx, dy); let da = Math.atan2(dy, dx) - sp.aim * Math.PI / 180; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
+      const inW = da <= half; if (inW && d <= R) ok = true; e += Math.pow(10, (S - 20 * Math.log10(Math.max(1, d * mpp)) - (inW ? 0 : 12)) / 10); }   /* מחוץ לגזרה: −12 dB */
+    const L = 10 * Math.log10(e || 1e-9); sum += L; sum2 += L * L; if (ok) cov++; else unc.push(p); }
+  const n = smp.pts.length || 1, mean = sum / n;
+  return { cov: cov / n, std: Math.sqrt(Math.max(0, sum2 / n - mean * mean)), unc };
+}
+/* N רמקולי קיר בפיזור אחיד עם כיסוי מלא. מועמדים כל ~0.4 מ׳ לאורך הקירות הסגורים (0.4 מ׳ פנימה). פתיחה מפיזור שווה לאורך ההיקף,
+   ואז חיפוש מקומי: כל רמקול מנסה כל מועמד פנוי ונשאר איפה שהציון הכי טוב — כיסוי (עיקר), אחידות הרמה (סטיית תקן ב-dB),
+   ומרחק ממוצע מכל נקודה באזור לרמקול הקרוב אליה (פיזור אחיד). אילוץ קשיח: שני רמקולים לא קרובים מ-45% מהמרווח השווה לאורך ההיקף —
+   בלי זה יוצא כיסוי מלא עם שני רמקולים צמודים (נבדק). כל רמקול מכוון למרכז החלק שלו (עד ±50° מהניצב לקיר).
+   אם N לא מכסה 97% מהאזור — מוסיפים יחידה ומפזרים מחדש */
+function aiCoverLayout(z, spkName, n0, model, smp) {
+  if (!P.scale || !smp || smp.pts.length < 6) return null;
+  const segs = zoneClosedSegs(z); if (!segs.length) return null;
+  const inset = 0.4 / P.scale, total = segs.reduce((a, g) => a + g.len, 0), cstep = Math.max(0.4 / P.scale, total / 140), cands = [];
+  for (const g of segs) { const ux = (g.x2 - g.x1) / g.len, uy = (g.y2 - g.y1) / g.len, k = Math.max(1, Math.round(g.len / cstep));
+    for (let i = 0; i < k; i++) { const t = (i + 0.5) * g.len / k, c = { cx: g.x1 + ux * t + g.nx * inset, cy: g.y1 + uy * t + g.ny * inset, na: Math.atan2(g.ny, g.nx) }; if (inZone(z, { x: c.cx, y: c.cy })) cands.push(c); } }
+  if (cands.length < 2) return null;
+  const minSep = 0.9 / P.scale, LIM = 50 * Math.PI / 180, dist = (a, b) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
+  const score = set => { const acc = set.map(() => [0, 0, 0]); let d2 = 0;
+    for (const p of smp.pts) { let bi = 0, bd = Infinity; for (let i = 0; i < set.length; i++) { const d = (p.x - set[i].cx) ** 2 + (p.y - set[i].cy) ** 2; if (d < bd) { bd = d; bi = i; } } acc[bi][0] += p.x; acc[bi][1] += p.y; acc[bi][2]++; d2 += bd; }
+    const sp = set.map((c, i) => { let a = c.na; if (acc[i][2]) { let da = Math.atan2(acc[i][1] / acc[i][2] - c.cy, acc[i][0] / acc[i][2] - c.cx) - c.na; da = Math.atan2(Math.sin(da), Math.cos(da)); a = c.na + Math.max(-LIM, Math.min(LIM, da)); } return { cx: c.cx, cy: c.cy, aim: a * 180 / Math.PI }; });
+    const st = aiCoverStats(sp, model, smp); return { dis: d2 / smp.pts.length, q: st.cov * 100 - 1.5 * st.std, st, sp }; };
+  const near = p => { let bi = 0, bd = Infinity; cands.forEach((c, i) => { const d = Math.hypot(c.cx - p.cx, c.cy - p.cy); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  const init = N => { const ev = typeof evenRingPts === 'function' ? evenRingPts(z, N) : [], idx = [];
+    for (const p of ev) { const i = near(p); if (!idx.includes(i)) idx.push(i); }
+    while (idx.length < N) { let bj = -1, bd = -1; cands.forEach((c, j) => { if (idx.includes(j)) return; const d = idx.length ? Math.min(...idx.map(q => dist(cands[q], c))) : 0; if (d > bd) { bd = d; bj = j; } }); if (bj < 0) break; idx.push(bj); }   /* משלימים בנקודה הרחוקה ביותר מהקיימות */
+    return idx; };
+  const solve = N => { const idx = init(N), T0 = performance.now(); let cur = score(idx.map(i => cands[i]));
+    const search = better => { for (let pass = 0; pass < 5; pass++) { let imp = false;
+      for (let k = 0; k < idx.length; k++) { let bj = -1, bs = cur;
+        for (let j = 0; j < cands.length; j++) { if (idx.includes(j) || idx.some((q, qi) => qi !== k && dist(cands[q], cands[j]) < Math.max(minSep, 0.45 * total / idx.length))) continue;
+          const t = idx.slice(); t[k] = j; const sc = score(t.map(i => cands[i])); if (better(sc, bs)) { bs = sc; bj = j; } }
+        if (bj >= 0) { idx[k] = bj; cur = bs; imp = true; }
+        if (performance.now() - T0 > 1500) return; }
+      if (!imp) break; } };
+    const val = a => a.q - 4 * Math.sqrt(a.dis) * P.scale;   /* כיסוי ואחידות רמה, פחות 4 נק׳ לכל מטר של מרחק ממוצע (RMS) לרמקול הקרוב */
+    search((a, b) => val(a) > val(b) + 1e-6);
+    return cur; };
+  const cap = Math.min(24, cands.length, Math.max(n0 + 8, n0 * 2)); let best = null;
+  for (let N = Math.min(n0, cap); N <= cap; N++) { const r = solve(N); if (!best || r.st.cov > best.st.cov + 0.005) best = r; if (r.st.cov >= 0.97) { best = r; break; } }
+  return { pts: best.sp.map(p => ({ cx: p.cx, cy: p.cy, aim: Math.round(p.aim) })), n: best.sp.length, asked: n0, cov: best.st.cov, std: best.st.std };
+}
 /* המסגרת של תרשים האזור: גבולות האזור + שוליים */
 function aiZoneBox(z) { const b = zoneBounds(z), m = Math.max(b.W, b.H) * 0.08 + 6; return { x: b.L - m, y: b.T - m, w: b.W + 2 * m, h: b.H + 2 * m }; }
 /* חיתוך של תכנית הרקע סביב האזור — תמונה קטנה אחת לכל הכרטיסים (לא מוטמע ה-data-URL המלא שלוש פעמים). בלי רקע / תכנית מסובבת → null */
@@ -19649,19 +19728,20 @@ function aiZoneThumb(z) {
   });
 }
 /* תרשים חלופה: התכנית (אם יש) בהירה, גבול האזור, טופים עם מניפת הקרנה לפי aim והפיזור, סאבים כריבועים */
-function aiOptSVG(z, sim, thumb) {
+function aiOptSVG(z, sim, thumb, model, stat, smp) {
   const vb = aiZoneBox(z), u = Math.max(vb.w, vb.h), col = zColor(z);
   const poly = z.poly ? z.poly.map(p => p.x + ',' + p.y).join(' ') : (() => { const b = zoneBounds(z); return [[b.L, b.T], [b.L + b.W, b.T], [b.L + b.W, b.T + b.H], [b.L, b.T + b.H]].map(p => p.join(',')).join(' '); })();
-  const R = u * 0.2, r = u * 0.022;
+  const R = model && model.R ? Math.min(model.R, u * 1.5) : u * 0.2, r = u * 0.022, HW = model ? model.half : null;
   const fan = p => { if (p.sub) return ''; if (p.aim == null) return `<circle cx="${p.x}" cy="${p.y}" r="${R * 0.6}" fill="#c9502e" fill-opacity=".12"/>`;
-    const a = p.aim * Math.PI / 180, hw = Math.min(75, Math.max(25, (p.disp || 90) / 2)) * Math.PI / 180, x1 = p.x + R * Math.cos(a - hw), y1 = p.y + R * Math.sin(a - hw), x2 = p.x + R * Math.cos(a + hw), y2 = p.y + R * Math.sin(a + hw);
-    return `<path d="M${p.x},${p.y} L${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 0 1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="#c9502e" fill-opacity=".16"/>`; };
+    const a = p.aim * Math.PI / 180, hw = HW != null ? Math.min(HW, 89 * Math.PI / 180) : Math.min(75, Math.max(25, (p.disp || 90) / 2)) * Math.PI / 180, x1 = p.x + R * Math.cos(a - hw), y1 = p.y + R * Math.sin(a - hw), x2 = p.x + R * Math.cos(a + hw), y2 = p.y + R * Math.sin(a + hw);
+    return `<path d="M${p.x},${p.y} L${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 0 1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="#c9502e" fill-opacity=".13"/>`; };
+  const gaps = stat && smp && stat.unc.length ? stat.unc.map(p => `<rect x="${(p.x - smp.step / 2).toFixed(1)}" y="${(p.y - smp.step / 2).toFixed(1)}" width="${smp.step.toFixed(1)}" height="${smp.step.toFixed(1)}" fill="#1a1e28" fill-opacity=".38"/>`).join('') : '';
   const dot = p => p.sub ? `<rect x="${p.x - r * 1.15}" y="${p.y - r * 1.15}" width="${r * 2.3}" height="${r * 2.3}" rx="${r * 0.3}" fill="#534ab7" stroke="#fff" stroke-width="${r * 0.28}"/>` : `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#c9502e" stroke="#fff" stroke-width="${r * 0.28}"/>`;
   return `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" style="width:100%;height:190px;display:block;background:#f7f5f0;border-radius:8px;direction:ltr" preserveAspectRatio="xMidYMid meet">
     ${thumb ? `<image href="${thumb}" x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" opacity=".55" preserveAspectRatio="none"/>` : ''}
     <clipPath id="aiz${z.id}"><polygon points="${poly}"/></clipPath>
     <polygon points="${poly}" fill="${col}" fill-opacity=".08" stroke="${col}" stroke-width="${u * 0.006}" stroke-dasharray="${u * 0.02} ${u * 0.012}"/>
-    <g clip-path="url(#aiz${z.id})">${sim.pts.map(fan).join('')}</g>
+    <g clip-path="url(#aiz${z.id})">${sim.pts.map(fan).join('')}${gaps}</g>
     ${sim.pts.map(dot).join('')}
     ${sim.pts.length ? '' : `<text x="${vb.x + vb.w / 2}" y="${vb.y + vb.h / 2}" text-anchor="middle" font-size="${u * 0.05}" fill="#8a8377">אין תצוגת פריסה</text>`}
   </svg>`;
@@ -19688,7 +19768,7 @@ function aiTrimToPlan(z) {
   if (removed) { render(); save(); }
   return removed;
 }
-window.wizAiBuild = wizAiBuild; window.aiTrimToPlan = aiTrimToPlan; window.aiSimLayout = aiSimLayout; window.aiOptSVG = aiOptSVG;
+window.wizAiBuild = wizAiBuild; window.aiTrimToPlan = aiTrimToPlan; window.aiSimLayout = aiSimLayout; window.aiOptSVG = aiOptSVG; window.aiCoverLayout = aiCoverLayout; window.aiCoverStats = aiCoverStats; window.aiCoverModel = aiCoverModel; window.aiZoneSamples = aiZoneSamples;
 
 /* פתיחת הדוח ישירות על חלק מסוים: cust / elec / inst / all */
 function exportReportPart(part) { window.__rpTab = part || 'cust'; exportPDF(); }
