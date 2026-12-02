@@ -13,6 +13,10 @@
   header { background: linear-gradient(105deg, #1a1e28, #262d3d 55%, #33261f); color: #fff; padding: 10px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
   .logo { display: flex; align-items: center; gap: 10px; margin-inline-end: 10px; }
   .logo .mark { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #ff8a50, #c96f4a); color: #1a1e28; font-weight: 900; font-size: 15px; display: flex; align-items: center; justify-content: center; letter-spacing: -0.5px; box-shadow: 0 2px 8px rgba(255,138,80,.35); }
+  /* מצב השמירה על סמל ה-KO (srvMark): ירוק = מחובר והכול נשמר · אדום מהבהב = בעיה בשמירה / אין חיבור */
+  .logo .mark.ok { background: linear-gradient(135deg, #34c471, #1f9d55); color: #fff; box-shadow: 0 2px 8px rgba(31,157,85,.45); }
+  .logo .mark.bad { background: #e11d2e; color: #fff; box-shadow: 0 0 0 3px rgba(225,29,46,.35); animation: koMarkBlink .9s ease-in-out infinite; }
+  @keyframes koMarkBlink { 0%, 100% { background: #e11d2e; box-shadow: 0 0 0 3px rgba(225,29,46,.45); } 50% { background: #5a0d14; box-shadow: 0 0 0 0 rgba(225,29,46,0); } }
   .logo b { font-size: 17px; font-weight: 700; letter-spacing: .3px; }
   .logo small { display: block; font-size: 11px; color: #9aa3b5; font-weight: 400; }
   header button { transition: transform .12s, filter .12s; }

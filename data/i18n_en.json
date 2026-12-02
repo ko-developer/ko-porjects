@@ -7440,4 +7440,15 @@
 "אינץ׳":"inch",
 "טופ ושטח הכיסוי שלו":"Top and its coverage area",
 "נקודה בלי כיסוי":"Point without coverage",
-"הפיזור אחיד, והכמות מושלמת עד שכל החלל מכוסה":"The distribution is even, and the quantity is perfect until the entire space is covered"}
+"הפיזור אחיד, והכמות מושלמת עד שכל החלל מכוסה":"The distribution is even, and the quantity is perfect until the entire space is covered",
+"אין לך הרשאת עריכה לפרויקט הזה":"You don't have edit permission for this project",
+"השינויים בו לא נשמרים בשרת":"Changes to it are not saved to the server",
+"יש שינוי שמחכה לשמירה כבר יותר מ-# שניות":"A change has been waiting to be saved for more than # seconds",
+"בדוק את החיבור לאינטרנט":"Check your internet connection",
+"שומר":"Saving",
+"כל השינויים נשמרו בענן":"All changes saved to the cloud",
+"שמירה אחרונה":"Last saved",
+"בודק חיבור לשרת":"Checking server connection",
+"⚠ יש שינוי שמחכה לשמירה כבר יותר מ-# שניות":"⚠ A change has been waiting to be saved for more than # seconds",
+"הוא עוד לא נשמר בענן":"It hasn't been saved to the cloud yet",
+"בדוק את החיבור לאינטרנט; אל תסגור את הלשונית":"Check your internet connection; don't close the tab"}

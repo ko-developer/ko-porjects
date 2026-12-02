@@ -212,9 +212,10 @@ let SRV = false, srvT = null, SRV_STORE = '';   /* SRV_STORE: מאיפה השר�
 /* באנר מצב השרת — כשאין חיבור או כשהשמירה נכשלת. בלי זה העבודה המשיכה בשקט על עותק מקומי ואבדה בריענון */
 function srvBanner(html) {
   let b = document.getElementById('srvBanner');
-  if (!html) { if (b) b.remove(); return; }
+  if (!html) { if (b) b.remove(); srvMark(); return; }
   if (!b) { b = document.createElement('div'); b.id = 'srvBanner'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#c1121f;color:#fff;font-size:12.5px;font-weight:700;padding:6px 12px;text-align:center;direction:rtl;box-shadow:0 2px 8px rgba(0,0,0,.3)'; (document.body || document.documentElement).appendChild(b); }
   b.innerHTML = html;
+  srvMark();
 }
 /* הדף נטען אבל ה-store לא הגיע מהשרת (שרת באתחול / תקלה): עובדים על העותק המקומי, מודיעים בקול, ומנסים להתחבר כל 8 שניות.
    כשהחיבור חוזר — בחירה: לשמור את מה שנעשה בינתיים לשרת (פרויקטים חדשים מתווספים, פרויקט שנערך גם בשרת — החדש יותר נשאר) או לטעון מהשרת */
@@ -234,6 +235,28 @@ function srvOffline(code) {
   };
   srvOfflineT = setInterval(tick, 8000);
 }
+/* ===== מצב השמירה על סמל ה-KO שבכותרת (אורי, 2.12.2026: "יש לנו בעיה לדעת שאנחנו עובדים באון ליין — הסמל יהיה ירוק כשהשמירה טובה,
+   ואם יש בעיה בשמירה — אדום מהבהב, בנוסף להערה") =====
+   ירוק: יש חיבור לשרת ואין שינוי שמחכה לשמירה יותר מ-20 שניות. אדום מהבהב: כל מצב שבו הבאנר האדום מוצג (אין חיבור, שמירה נכשלה,
+   עותק זמני, 413), פרויקט פתוח שהשרת סירב לשמור (בלי הרשאת עריכה), או שינוי שלא אושר ע"י השרת יותר מ-20 שניות.
+   כתום (המקורי): עוד לא ידוע — לפני התשובה הראשונה מהשרת, או דף בלי שרת שמירה (קישור דוח) */
+let srvDirtyAt = 0, srvSavedAt = 0, srvRejNow = [];
+function srvMark() { try {
+  const el = document.querySelector('.logo .mark'); if (!el) return;
+  if (window.__AUTH && window.__AUTH.report) return;
+  const ban = document.getElementById('srvBanner');
+  const rej = typeof P !== 'undefined' && P && srvRejNow.includes(P.id);
+  const stuck = typeof srvDirty !== 'undefined' && srvDirty && srvDirtyAt && Date.now() - srvDirtyAt > 20000;
+  /* גם למצב הזה יש הערה כתובה, לא רק סמל: בקשת שמירה שלא חוזרת (רשת תקועה) לא מגיעה ל-srvSaveFail. הבאנר נמחק בשמירה המוצלחת הבאה */
+  if (stuck && !ban) { srvBanner('⚠ יש שינוי שמחכה לשמירה כבר יותר מ-20 שניות — <u>הוא עוד לא נשמר בענן</u>. בדוק את החיבור לאינטרנט; אל תסגור את הלשונית.'); return; }
+  const bad = !!ban || rej || stuck, ok = !bad && SRV;
+  el.classList.toggle('bad', bad); el.classList.toggle('ok', ok);
+  const hm = t => new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  el.title = bad ? '⚠ ' + (ban ? ban.textContent.replace(/^⚠\s*/, '').slice(0, 200) : rej ? 'אין לך הרשאת עריכה לפרויקט הזה — השינויים בו לא נשמרים בשרת' : 'יש שינוי שמחכה לשמירה כבר יותר מ-20 שניות — בדוק את החיבור לאינטרנט')
+    : ok ? (srvDirty ? 'מחובר — שומר…' : 'מחובר — כל השינויים נשמרו בענן' + (srvSavedAt ? ' (שמירה אחרונה ' + hm(srvSavedAt) + ')' : ''))
+    : 'בודק חיבור לשרת…';
+} catch (e) {} }
+setInterval(() => { try { srvMark(); } catch (e) {} }, 2000);
 let srvFailT = null;
 function srvSaveFail(code) {
   srvBanner('⚠ השמירה לשרת נכשלה' + (code ? ' (קוד ' + code + ')' : ' (אין תשובה)') + ' — השינוי האחרון <u>לא נשמר</u>. מנסים שוב בעוד 5 שניות; אל תסגור את הלשונית.');
@@ -244,7 +267,7 @@ function srvSaveFail(code) {
     const r = await fetch('/api/store', { cache: 'no-store' });
     if (!r.ok) { srvOffline(r.status); return; }
     const s = await r.json();
-    SRV = true; SRV_STORE = r.headers.get('x-ko-store') || '';
+    SRV = true; SRV_STORE = r.headers.get('x-ko-store') || ''; srvMark();
     if (r.headers.get('x-ko-stale')) srvStaleCopy(r.headers.get('x-ko-stale'));   /* עותק זמני — לא שומרים ממנו */
     if (s && Array.isArray(s.projects) && s.projects.length) {
       store = s; liteWire(store); sheetsBindAll(store); __kitSig = null; try { kitStamp(); } catch (e) {}   /* בסיס להשוואת הקיטים — מה שנטען מהשרת */
@@ -339,9 +362,10 @@ function pushSrvNow() {
   if (SRV_STALE) { srvDirty = true; return Promise.resolve(); }   /* עותק זמני — לא דורסים את הענן */
   clearTimeout(srvT); srvT = null;
   const sent = [], body = JSON.stringify(store, hvReplacer(sent));
+  if (!srvDirty) srvDirtyAt = Date.now();
   srvDirty = true;
   const p = srvInFlight = fetch('/api/store', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ko-store': SRV_STORE }, body, keepalive: body.length < 60000 })
-    .then(r => { if (r.ok) hvCommit(sent); if (r.ok && srvInFlight === p) { srvDirty = false; delete store._del; delete store._delKits; } if (r.ok) { if (document.getElementById('srvBanner') && !srvOfflineT) srvBanner(''); r.clone().json().then(j => srvRejected(j && j.rejected)).catch(() => {}); } else if (r.status === 409) srvStale(); else if (r.status === 413) { console.warn('שמירה לשרת נכשלה 413', body.length); srvTooBig((body.length / 1048576).toFixed(1)); } else { console.warn('שמירה לשרת נכשלה', r.status); srvSaveFail(r.status); } })
+    .then(r => { if (r.ok) hvCommit(sent); if (r.ok) srvSavedAt = Date.now(); if (r.ok && srvInFlight === p) { srvDirty = false; srvDirtyAt = 0; delete store._del; delete store._delKits; srvMark(); } if (r.ok) { if (document.getElementById('srvBanner') && !srvOfflineT) srvBanner(''); r.clone().json().then(j => srvRejected(j && j.rejected)).catch(() => {}); } else if (r.status === 409) srvStale(); else if (r.status === 413) { console.warn('שמירה לשרת נכשלה 413', body.length); srvTooBig((body.length / 1048576).toFixed(1)); } else { console.warn('שמירה לשרת נכשלה', r.status); srvSaveFail(r.status); } })
     .catch(() => { srvSaveFail(0); });
   return p;
 }
@@ -355,6 +379,7 @@ function srvStale() {
 /* השרת לא כתב פרויקטים שנשלחו בלי הרשאת עריכה (מוזמן שההרשאה שלו בוטלה / אבדה) — מודיעים במקום לבלוע בשקט */
 let srvRejSeen = '';
 function srvRejected(ids) {
+  srvRejNow = Array.isArray(ids) ? ids : []; srvMark();   /* פרויקט שהשרת סירב לשמור — הסמל אדום כל עוד הוא הפרויקט הפתוח */
   if (!Array.isArray(ids) || !ids.length) return;
   const key = ids.slice().sort().join(','); if (key === srvRejSeen) return; srvRejSeen = key;
   const names = ids.map(id => { const p = store.projects.find(x => x.id === id); return p ? p.name : id; }).join(', ');
@@ -362,6 +387,7 @@ function srvRejected(ids) {
 }
 function pushSrv() {
   if (!SRV) return;
+  if (!srvDirty) srvDirtyAt = Date.now();
   srvDirty = true;
   clearTimeout(srvT);
   srvT = setTimeout(pushSrvNow, 400);
