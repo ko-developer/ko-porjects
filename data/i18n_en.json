@@ -7451,4 +7451,17 @@
 "בודק חיבור לשרת":"Checking server connection",
 "⚠ יש שינוי שמחכה לשמירה כבר יותר מ-# שניות":"⚠ A change has been waiting to be saved for more than # seconds",
 "הוא עוד לא נשמר בענן":"It hasn't been saved to the cloud yet",
-"בדוק את החיבור לאינטרנט; אל תסגור את הלשונית":"Check your internet connection; don't close the tab"}
+"בדוק את החיבור לאינטרנט; אל תסגור את הלשונית":"Check your internet connection; don't close the tab",
+"להצגה ללקוח":"For client presentation",
+"במקום קו לכל כבל":"Instead of a line for each cable",
+"קו אחד נקי לכל מסלול, בעובי לפי מספר הכבלים שעוברים בו":"One clean line per route, thickness based on the number of cables running through it",
+"לעריכת החיווט מכבים את המתג":"To edit the wiring, turn off the switch",
+"🛤 תוואי בלבד":"🛤 Route only",
+"בלי לפרט כל כבל":"Without detailing every cable",
+"🗺 תכנית פריסה":"🗺 Layout plan",
+"המוקדים ותוואי הכבלים":"Devices and cable routes",
+"איפה כל פריט ממוקם ואיפה עוברים הכבלים":"Where each item is placed and where the cables run",
+"כל קו הוא תוואי; קו עבה יותר = יותר כבלים באותו תוואי, והמספר שעל הקו":"Each line is a route; a thicker line = more cables on that route, and the number on the line",
+"כמה כבלים עוברים בו":"how many cables run through it",
+"הפירוט של כל כבל נמצא בתכנית ההדרכה למתקין":"The details of each cable are in the installer guide plan",
+"תכנית פריסה":"Layout plan"}

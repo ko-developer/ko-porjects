@@ -3314,6 +3314,8 @@ function viewMenuHTML() {
       <input type="checkbox" style="width:auto" ${P.snapOff ? '' : 'checked'} onchange="P.snapOff=!this.checked;save()"><span style="flex:1">🧲 הצמדה ויישור בגרירה (Alt = מיקום חופשי)</span></label>
     <label style="display:flex;gap:6px;align-items:center;color:#fff;font-size:12px;padding:4px 6px;margin-bottom:4px;cursor:pointer;border-radius:5px;background:rgba(255,255,255,.06)" title="צבע משלו לכל קו, כבלים שרצים יחד מצוירים זה לצד זה ולא זה על זה, תג מספר אחד לכל כבל ונקודה בכל חיבור. כבוי = התצוגה הרגילה (צבע לפי סוג הכבל)">
       <input type="checkbox" style="width:auto" ${wireClearOn() ? 'checked' : ''} onchange="store.wireClear=this.checked;save();renderWires()"><span style="flex:1">🧵 כבלים ברורים — צבע לכל קו ומסלולים מקבילים</span></label>
+    <label style="display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:13px;cursor:pointer" title="להצגה ללקוח: במקום קו לכל כבל — קו אחד נקי לכל מסלול, בעובי לפי מספר הכבלים שעוברים בו. לעריכת החיווט מכבים את המתג">
+      <input type="checkbox" style="width:auto" ${store.wireTrunk ? 'checked' : ''} onchange="store.wireTrunk=this.checked;save();renderWires()"><span style="flex:1">🛤 תוואי בלבד — בלי לפרט כל כבל (להצגה ללקוח)</span></label>
     <label style="display:flex;gap:6px;align-items:center;color:#fff;font-size:12px;padding:4px 6px;margin-bottom:4px;cursor:pointer;border-radius:5px;background:rgba(255,255,255,.06)" title="קשתות: כל כבל מצויר כקשת מקצה לקצה. כבוי = מסלול בזוויות ישרות לאורך הקירות">
       <input type="checkbox" style="width:auto" ${P.route === 'ortho' ? '' : 'checked'} onchange="P.route=this.checked?'curve':'ortho';save();render()"><span style="flex:1">◠ כבלים בקשתות (במקום זוויות ישרות)</span></label>
     <label style="display:flex;gap:6px;align-items:center;color:#fff;font-size:12px;padding:4px 6px;margin-bottom:4px;cursor:pointer;border-radius:5px;background:rgba(255,255,255,.06)" title="הילות ותגי הצינורות/התעלות על הקווים">
@@ -5835,6 +5837,50 @@ function wireFamColors(LBL) {
   const fams = [...new Set(P.cables.filter(c => !isInternalCable(c)).map(c => String(LBL[c.id] ?? '').split('.')[0]).filter(v => v !== ''))].sort((a, b) => (+a - +b) || (a < b ? -1 : 1));
   return c => { if (isInternalCable(c)) return null; const i = fams.indexOf(String(LBL[c.id] ?? '').split('.')[0]); return i < 0 ? null : WIRE_FAM_COLS[i % WIRE_FAM_COLS.length]; };
 }
+/* ===== 🛤 תוואי כבלים — תצוגה נקייה ללקוח (אורי, 2.12.2026: "דרך שבה פריסת הקווים מוצגת ללקוח בלי להראות את הכבלים עצמם יותר מדי —
+   ברגע שמראים את כל הקווים יש עומס") =====
+   במקום קו צבעוני לכל כבל: כל מסלול שבו עוברים כבלים מצויר פעם אחת, בצבע אחד. עובי הקו גדל עם מספר הכבלים שעוברים בו,
+   ועל קטע עם שני כבלים ויותר יש מספר קטן — כמה כבלים עוברים שם. בלי מספרי כבלים, בלי ידיות ובלי צבעי משפחות.
+   פועל בצילום "תכנית פריסה" של חלק הלקוח בדוח (window.__wireTrunk), ובתצוגה ▾ כמתג (store.wireTrunk) להצגה ללקוח על המסך */
+function wireTrunkOn() { return !!window.__wireTrunk || (!!store.wireTrunk && !window.__rpOnly); }
+function wireTrunkSVG(items, shrink) {
+  const COL = '#2f3b52', TOL = 14, polys = []; let curves = '';
+  const ends = new Map(), endAt = q => ends.set(Math.round(q[0]) + ',' + Math.round(q[1]), q);
+  for (const it of items) { if (isInternalCable(it.c)) continue; const d = WIREGEO[it.c.id]; if (!d) continue; const pts = wirePathPts(d);
+    if (!pts) { curves += '<path d="' + d + '" fill="none" stroke="#fff" stroke-width="' + (4.6 * shrink).toFixed(1) + '" opacity=".9"/><path d="' + d + '" fill="none" stroke="' + COL + '" stroke-width="' + (2.6 * shrink).toFixed(1) + '" stroke-linecap="round"/>'; endAt([it.pa.x, it.pa.y]); endAt([it.pb.x, it.pb.y]); continue; }
+    polys.push(pts.map(q => q.slice())); }
+  /* (א) מסלולים שרצים קרוב זה לזה (עד 14px — כולל כניסות סמוכות לאותו ארון) וחופפים באורכם מתיישרים לקו אחד — קודם האופקיים (y), אחר כך האנכיים (x) */
+  for (const o of [0, 1]) { const ax = o ? 0 : 1, al = o ? 1 : 0, segs = [];
+    polys.forEach(pts => { for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1]; if (Math.abs(a[ax] - b[ax]) < 0.6 && Math.abs(a[al] - b[al]) >= 2) segs.push({ pts, i, c: (a[ax] + b[ax]) / 2, lo: Math.min(a[al], b[al]), hi: Math.max(a[al], b[al]) }); } });
+    segs.sort((p, q) => p.c - q.c);
+    const par = segs.map((_, i) => i), find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+    for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length && segs[j].c - segs[i].c < TOL; j++) if (Math.min(segs[i].hi, segs[j].hi) - Math.max(segs[i].lo, segs[j].lo) >= -6) par[find(i)] = find(j);
+    const cl = new Map(); segs.forEach((sg, i) => { const r = find(i); if (!cl.has(r)) cl.set(r, []); cl.get(r).push(sg); });
+    for (const mem of cl.values()) { const cs = mem.map(sg => sg.c).sort((p, q) => p - q), v = cs[cs.length >> 1]; mem.forEach(sg => { sg.pts[sg.i][ax] = v; sg.pts[sg.i + 1][ax] = v; }); } }
+  /* (ב) לכל קו: כמה כבלים עוברים בכל קטע שלו */
+  const lines = new Map(); let diag = '';
+  polys.forEach((pts, pi) => { endAt(pts[0]); endAt(pts[pts.length - 1]);
+    for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], h = Math.abs(a[1] - b[1]) < 0.6, v = Math.abs(a[0] - b[0]) < 0.6;
+      if (!h && !v) { diag += '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '" stroke="' + COL + '" stroke-width="' + (2.6 * shrink).toFixed(1) + '" stroke-linecap="round"/>'; continue; }
+      if (h && v) continue;
+      const key = (h ? 'h' : 'v') + (h ? a[1] : a[0]).toFixed(1), lo = Math.min(h ? a[0] : a[1], h ? b[0] : b[1]), hi = Math.max(h ? a[0] : a[1], h ? b[0] : b[1]);
+      if (!lines.has(key)) lines.set(key, { h, c: h ? a[1] : a[0], iv: [] }); lines.get(key).iv.push([lo, hi, pi]); } });
+  const W = n => (1.5 + 1.45 * Math.sqrt(Math.min(n, 25))) * shrink, runs = [];
+  for (const ln of lines.values()) { const xs = [...new Set(ln.iv.flatMap(v => [v[0], v[1]]))].sort((p, q) => p - q); let cur = null;
+    for (let k = 0; k + 1 < xs.length; k++) { const m = (xs[k] + xs[k + 1]) / 2, n = new Set(ln.iv.filter(v => v[0] <= m && v[1] >= m).map(v => v[2])).size;
+      if (!n) { cur = null; continue; }
+      if (cur && cur.n === n) cur.hi = xs[k + 1]; else { cur = { h: ln.h, c: ln.c, lo: xs[k], hi: xs[k + 1], n }; runs.push(cur); } } }
+  runs.sort((p, q) => p.n - q.n);
+  const seg = (r, col, w) => { const x1 = r.h ? r.lo : r.c, y1 = r.h ? r.c : r.lo, x2 = r.h ? r.hi : r.c, y2 = r.h ? r.c : r.hi; return '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="' + col + '" stroke-width="' + w.toFixed(1) + '" stroke-linecap="round"/>'; };
+  let o = '<g style="pointer-events:none">' + runs.map(r => seg(r, '#fff', W(r.n) + 2.2 * shrink)).join('') + curves + diag + runs.map(r => seg(r, COL, W(r.n))).join('');
+  /* (ג) נקודה בכל קצה כבל (חיבור למכשיר), ומספר הכבלים על קטעים משותפים ארוכים מספיק */
+  const er = Math.max(1.8, 2.7 * shrink); for (const q of ends.values()) o += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + er.toFixed(1) + '" fill="' + COL + '" stroke="#fff" stroke-width="' + (1.1 * shrink).toFixed(1) + '"/>';
+  const fz = Math.max(4.2, 6.6 * shrink), placed = [];
+  for (const r of runs.slice().sort((p, q) => (q.hi - q.lo) - (p.hi - p.lo))) { if (r.n < 2 || r.hi - r.lo < fz * 5) continue; const mx = r.h ? (r.lo + r.hi) / 2 : r.c, my = r.h ? r.c : (r.lo + r.hi) / 2, t = String(r.n), bw = fz * (0.62 * t.length + 1.1), bh = fz * 1.45;
+    if (placed.some(p => Math.abs(p[0] - mx) < bw * 1.6 && Math.abs(p[1] - my) < bh * 1.6)) continue; placed.push([mx, my]);
+    o += '<rect x="' + (mx - bw / 2).toFixed(1) + '" y="' + (my - bh / 2).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="' + (bh / 2).toFixed(1) + '" fill="#fff" stroke="' + COL + '" stroke-width="' + (1 * shrink).toFixed(1) + '"/><text x="' + mx.toFixed(1) + '" y="' + (my + fz * 0.36).toFixed(1) + '" text-anchor="middle" font-size="' + fz.toFixed(1) + '" font-weight="800" fill="' + COL + '" direction="ltr" style="user-select:none">' + t + '</text>'; }
+  return o + '</g>';
+}
 /* מחרוזת המסלול (M / L / H / V) → נקודות; מסלול מעוקל לא מוזז */
 function wirePathPts(d) {
   if (/[QCAqca]/.test(d)) return null;
@@ -6148,6 +6194,7 @@ function renderWires() {
           out2.push([x, yA], [sx, yA], [sx, yB], [x, yB]); } }
       out2.push(p1); }
     return out2; };
+  const trunkOn = wireTrunkOn(), trunkAt = out.length;   /* מצב תוואי: כל מה שמצויר מכאן לכבלים מוחלף בקווי תוואי */
   const cdLanes = {}, cdEff = cdEffPaths(); WIREGEO = {};
   /* רצועת הצינור — פס אחיד אחד לכל צינור מתחת לכבלים שלו (במקום הילה לכל כבל שנערמה לכתמים) */
   if (!P.hideConduits) for (const cd of P.conduits || []) { const ef = cdEff[cd.id]; if (!ef) continue; const col = conduitColor(cd), pl = ef.pts.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(' ');
@@ -6274,7 +6321,8 @@ function renderWires() {
     const bF = Math.max(3.2, (String(LBL[c.id]).length > 2 ? 4.4 : 5.5) * shrink);
     if (!ortho) out += `<g style="pointer-events:all;cursor:grab" data-cbadge="${c.id}"><title>${btip}</title><circle cx="${it.bx}" cy="${it.by}" r="${bR.toFixed(1)}" fill="#fff" stroke="${col}" stroke-width="${(c.id === selCable ? 3.5 : 2) * shrink}"/><text x="${it.bx}" y="${it.by + bF * 0.37}" text-anchor="middle" font-size="${bF.toFixed(1)}" font-weight="700" fill="${col}" style="user-select:none">${LBL[c.id]}</text></g>`;
   }
-  if (clear) {
+  if (trunkOn) out = out.slice(0, trunkAt) + wireTrunkSVG(items, shrink);
+  else if (clear) {
     const G = items.filter(it => it.dp).map(it => { const pts = it.cdRouted ? null : wirePathPts(it.dp); return { it, key: it.gof && it.gof.c ? it.gof.c.id : it.c.id, pts, orig: pts ? pts.map(q => q.slice()) : null }; });
     wireNudge(G.filter(g => g.pts), 4.5, LBL);
     const D = {}; G.forEach(g => { const d = g.pts ? 'M' + g.pts.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L ') : g.it.dp; D[g.it.c.id] = d; WIREGEO[g.it.c.id] = d; });
@@ -20055,6 +20103,7 @@ holder.classList.add('rp-zoomable');
     if (svgL) { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('class', 'rpTmpLbl'); sv.style.cssText = 'position:absolute;left:0;top:0;width:2200px;height:1400px;overflow:visible;pointer-events:none;z-index:8';
       sv.innerHTML = svgL; host.appendChild(sv); } }
   const ovRestore = () => { document.querySelectorAll('#nodes > .rpTmpLbl').forEach(x => x.remove()); ovSaved.forEach(([n, a, b2, c2, d2]) => { if (a === undefined) delete n.min; else n.min = a; if (b2 === undefined) delete n.pmin; else n.pmin = b2; if (c2 === undefined) delete n.mini; else n.mini = c2; if (d2 === undefined) delete n.full; else n.full = d2; }); renderNodes(); renderWires(); };
+  let trunkSnap = null;   /* אותה תכנית בתצוגת תוואי (wireTrunkSVG) — לחלק הלקוח */
   let allSnap = null;   /* התכנית המשולבת (כל המוקדים וכל הקווים) — לעמוד הארון ולפרק "תכנית משולבת" שלפני השרטוטים המפורקים */
   /* התכנית הכללית ממלאת את העמוד: חיתוך לתוכן (שרטוט הרקע + המוקדים + הקווים), בלי שוליים ריקים של הקנבס */
   { const cr0 = $('#canvas').getBoundingClientRect(), Z0 = getZ(); let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
@@ -20124,6 +20173,8 @@ holder.classList.add('rp-zoomable');
       (P.zones || []).forEach(z => { try { const zb = zoneBounds(z); if (zb && zb.W > 0) { L = Math.min(L, zb.L); T = Math.min(T, zb.T); R = Math.max(R, zb.L + zb.W); B = Math.max(B, zb.T + zb.H); } } catch {} });   /* גבולות האזורים מהנתונים (ה-SVG של האזורים משתרע על כל הקנבס) */
       if (L < Infinity && (R - L) > 200 && (B - T) > 120) regAll = { L: Math.max(0, L - 24), T: Math.max(0, T - 24), R: Math.min(2200, R + 24), B: Math.min(1400, B + 24) }; }
     allSnap = makeSnap('', regAll, 950); document.querySelectorAll('#nodes > .rpTmpLbl[data-hl]').forEach(x => x.remove()); allSnap.querySelector('h3') && allSnap.querySelector('h3').remove();
+    /* אותה תכנית בתצוגת תוואי — לחלק הלקוח (בלי תוויות גובה/כבל ובלי קו לכל כבל) */
+    try { window.__wireTrunk = true; renderWires(); trunkSnap = makeSnap('', regAll, 950); const h3t = trunkSnap.querySelector('h3'); if (h3t) h3t.remove(); } catch (e) { console.warn('trunk snap', e); trunkSnap = null; } finally { window.__wireTrunk = false; renderWires(); }
     r.querySelectorAll('[data-rackplan]').forEach(ph => { const c = allSnap._holder.cloneNode(true); c.classList.add('rp-zoomable'); ph.appendChild(c); const cap = document.createElement('div'); cap.style.cssText = 'font-size:10.5px;color:#777;text-align:center;margin-top:3px'; cap.textContent = 'תכנית משולבת — כל הפריטים וכל הקווים'; ph.appendChild(cap); });
     window.__rpOnly = null; renderNodes(); }
   window.__rpOnly = null; renderWires();
@@ -20140,9 +20191,17 @@ holder.classList.add('rp-zoomable');
   try { const sv = sideViewHTML(); if (sv) { const t = document.createElement('div'); t.innerHTML = sv; if (t.firstElementChild) snaps.push(t.firstElementChild); } } catch (e) { console.warn('sideView', e); }
   /* סדר הדוח: אחרי היטלי הצד — התכנית המשולבת (כל הפריטים וכל הקווים) עם מפתח הכבלים המלא, ואחריה השרטוטים המפורקים לפי דיסציפלינה */
   try { if (allSnap && (P.cables || []).length) { const comb = document.createElement('div'); comb.className = 'rp-sec'; comb.style.pageBreakBefore = 'always';
+    /* חלק הלקוח: תוואי הכבלים בלבד. התכנית המלאה (קו לכל כבל) — מקטע נפרד בחלק המתקין */
+    if (trunkSnap) { comb.innerHTML = '<h3>🗺 תכנית פריסה — המוקדים ותוואי הכבלים</h3><p class="muted" style="font-size:11px;margin:-2px 0 6px">איפה כל פריט ממוקם ואיפה עוברים הכבלים. כל קו הוא תוואי; קו עבה יותר = יותר כבלים באותו תוואי, והמספר שעל הקו — כמה כבלים עוברים בו. הפירוט של כל כבל נמצא בתכנית ההדרכה למתקין.</p>';
+      const holdT = trunkSnap._holder.cloneNode(true); holdT.classList.add('rp-zoomable'); holdT.dataset.pdfFull = 'תכנית פריסה — המוקדים ותוואי הכבלים'; comb.appendChild(holdT);
+      comb.dataset.rpk = 'comb'; snaps.push(comb);
+      const full = document.createElement('div'); full.className = 'rp-sec'; full.style.pageBreakBefore = 'always'; full.dataset.rpk = 'combfull';
+      full.innerHTML = '<h3>🗺 תכנית משולבת — כל המערכת (' + P.cables.length + ' כבלים)</h3><p class="muted" style="font-size:11px;margin:-2px 0 6px">כל המוקדים וכל הקווים מכל הדיסציפלינות על תכנית אחת, ומתחתיה מפתח הכבלים המלא. בעמודים הבאים — השרטוטים המפורקים: כל דיסציפלינה בנפרד.</p>';
+      const hold = allSnap._holder.cloneNode(true); hold.classList.add('rp-zoomable'); hold.dataset.pdfFull = 'תכנית משולבת — כל המערכת'; full.appendChild(hold); snaps.push(full);
+    } else {
     comb.innerHTML = '<h3>🗺 תכנית משולבת — כל המערכת (' + P.cables.length + ' כבלים)</h3><p class="muted" style="font-size:11px;margin:-2px 0 6px">כל המוקדים וכל הקווים מכל הדיסציפלינות על תכנית אחת, ומתחתיה מפתח הכבלים המלא. בעמודים הבאים — השרטוטים המפורקים: כל דיסציפלינה בנפרד.</p>';
     const hold = allSnap._holder.cloneNode(true); hold.classList.add('rp-zoomable'); hold.dataset.pdfFull = 'תכנית משולבת — כל המערכת'; comb.appendChild(hold);
-    comb.dataset.rpk = 'comb'; snaps.push(comb);
+    comb.dataset.rpk = 'comb'; snaps.push(comb); }
     /* חזית וגב של כל ארון — מקטע משלו (אפשר להזיז/להסתיר בעורך מבנה הדוח) */
     const imgs = document.createElement('div'); imgs.className = 'rp-sec'; imgs.dataset.rpk = 'rackimgs'; imgs.innerHTML = '<h3>🗄 הארונות — חזית וגב</h3>';
     r.querySelectorAll('[data-rackimgs]').forEach(fx => { const t = document.createElement('h4'); t.style.cssText = 'font-size:13px;margin:12px 0 4px'; t.textContent = '🗄 ' + (fx.dataset.rackname || 'ארון') + ' — חזית וגב'; imgs.appendChild(t); imgs.appendChild(fx); });
