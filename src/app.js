@@ -2870,6 +2870,7 @@ function applyZoom() {
   const zl = $('#zlab');
   if (document.activeElement !== zl) zl.value = Math.round(Z * 100);
   if (typeof bgSharpSchedule === 'function') bgSharpSchedule();
+  if (typeof measDraw === 'function' && measMode) measDraw();   /* הכיתובים של המטר בגודל קבוע על המסך */
 }
 let saveViewT = null;
 /* שינוי תצוגה בלבד (זום) — שמירה מאוחדת אחרי שהגלגלת נרגעת, לא סריאליזציה של כל ה-store בכל תזוזה */
@@ -11692,6 +11693,59 @@ document.addEventListener('dblclick', e => {
   sketchMode.cur = [];
   renderWires();
 });
+/* ===== 📏 מטר — מדידת מרחקים על התכנית (אורי, 6.12.2026: "אני צריך כלי של מטר למדידה של מרחקים על גבי התכנית") =====
+   כפתור "📏 מטר" בכותרת → כל לחיצה על התכנית מוסיפה נקודה; ליד כל מקטע כתוב האורך במטרים, ובסוף השרשרת הסכום.
+   קו חי מהנקודה האחרונה אל העכבר עם האורך; Shift מיישר ל-0° / 45° / 90°; דאבל-קליק או Enter מסיים שרשרת (היא נשארת מוצגת, והלחיצה הבאה
+   מתחילה מדידה חדשה); Backspace מבטל נקודה; Esc יוצא ומנקה. המדידה זמנית — לא נשמרת בפרויקט ולא משנה אותו.
+   מצויר בשכבת SVG משלו בתוך #canvas (לא ב-renderWires — תנועת עכבר לא מציירת מחדש את כל הכבלים). המאזינים בשלב ה-capture,
+   כדי שלחיצה במצב מדידה לא תבחר / תגרור / תסמן שום דבר אחר */
+let measMode = null;
+function measToggle() { if (measMode) { measStop(); return; } if (!P.scale) { uiToast('📏 כייל קודם את התכנית — בלי קנה מידה אי אפשר למדוד במטרים', 6000); return; }
+  wireMode = null; wireStock = null; pinMode = null; connPin = null; calMode = null; zoneMode = null;
+  measMode = { chains: [], open: false, cur: null }; document.body.classList.add('measuring'); render(); measDraw();
+  uiToast('📏 מטר: לחץ נקודות על התכנית — האורך מופיע ליד כל מקטע · Shift = קו ישר · דאבל-קליק מסיים מדידה · Esc יוצא', 7000); }
+function measStop() { measMode = null; document.body.classList.remove('measuring'); const s = document.getElementById('measSvg'); if (s) s.remove(); const b = document.getElementById('measBar'); if (b) b.remove(); const mb = document.getElementById('measBtn'); if (mb) mb.style.cssText = 'white-space:nowrap'; }
+function measLen(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) * (P.scale || 0); }
+function measPt(e) { const p = canvasPt(e), ch = measMode && measMode.open ? measMode.chains[measMode.chains.length - 1] : null, last = ch && ch[ch.length - 1];
+  if (e.shiftKey && last) { const dx = p.x - last.x, dy = p.y - last.y, L = Math.hypot(dx, dy), a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4); return { x: last.x + L * Math.cos(a), y: last.y + L * Math.sin(a) }; }
+  return p; }
+function measDraw() {
+  if (!measMode) return;
+  if (!document.getElementById('measCss')) { const st = document.createElement('style'); st.id = 'measCss'; st.textContent = 'body.measuring #canvas,body.measuring #canvas .node,body.measuring #canvas .unit{cursor:crosshair !important}#measBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:125;background:#1a1e28;color:#fff;border-radius:12px;padding:7px 10px 7px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 28px rgba(0,0,0,.4);direction:rtl;font-size:13px;white-space:nowrap}#measBar b{font-size:15px;color:#ffd54a}#measBar button{background:#2e3546;color:#fff;border:none;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12.5px}#measBar button.x{background:#e24b4a;font-weight:700}'; document.head.appendChild(st); }
+  const mb = document.getElementById('measBtn'); if (mb) mb.style.cssText = 'white-space:nowrap;background:#e24b4a;color:#fff;font-weight:700';
+  let svg = document.getElementById('measSvg');
+  if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'measSvg'; svg.style.cssText = 'position:absolute;inset:0;width:2200px;height:1400px;overflow:visible;pointer-events:none;z-index:40'; document.getElementById('canvas').appendChild(svg); }
+  const Z = getZ() || 1, sw = 2.2 / Z, fz = 12.5 / Z, COL = '#e24b4a', m = v => v.toFixed(2) + ' מ׳';
+  const lbl = (x, y, t, bg, big) => { const f = fz * (big ? 1.12 : 1), w = t.length * f * 0.6 + 12 / Z, h = f + 7 / Z; return '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + (5 / Z) + '" fill="' + bg + '" opacity=".96"/><text x="' + x + '" y="' + (y + f * 0.36) + '" text-anchor="middle" font-size="' + f + '" font-weight="800" fill="#fff" style="user-select:none">' + t + '</text>'; };
+  let o = '', last = 0, grand = 0;
+  measMode.chains.forEach((ch, ci) => { const live = measMode.open && ci === measMode.chains.length - 1 && measMode.cur ? ch.concat([measMode.cur]) : ch; let tot = 0;
+    for (let i = 0; i + 1 < live.length; i++) { const a = live[i], b = live[i + 1], L = measLen(a, b), isLive = i + 1 >= ch.length; tot += L; last = L;
+      o += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="#fff" stroke-width="' + (sw * 2.2) + '" stroke-linecap="round" opacity=".85"/><line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="' + COL + '" stroke-width="' + sw + '" stroke-linecap="round"' + (isLive ? ' stroke-dasharray="' + (6 / Z) + ' ' + (4 / Z) + '"' : '') + '/>';
+      /* התווית לצד הקו (ניצב), כדי שלא תסתיר אותו */
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len, up = ny > 0 ? -1 : 1;
+      if (L > 0.005) o += lbl((a.x + b.x) / 2 + nx * up * fz * 1.25, (a.y + b.y) / 2 + ny * up * fz * 1.25, m(L), COL); }
+    live.forEach((p, i) => { o += '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + ((i >= ch.length ? 3 : 4) / Z) + '" fill="#fff" stroke="' + COL + '" stroke-width="' + (1.8 / Z) + '"/>'; });
+    if (live.length > 2) { const e = live[live.length - 1]; o += lbl(e.x, e.y - fz * 2.1, 'סה״כ ' + m(tot), '#1a1e28', true); }
+    grand = tot; });
+  svg.innerHTML = o;
+  let bar = document.getElementById('measBar'); if (!bar) { bar = document.createElement('div'); bar.id = 'measBar'; document.body.appendChild(bar); }
+  const ch = measMode.chains[measMode.chains.length - 1], nSeg = ch ? Math.max(0, ch.length - 1 + (measMode.open && measMode.cur ? 1 : 0)) : 0;
+  bar.innerHTML = '<span style="font-size:17px">📏</span><span>' + (nSeg ? (nSeg > 1 ? 'מקטע אחרון <b>' + m(last) + '</b> · סה״כ <b>' + m(grand) + '</b>' : 'מרחק <b>' + m(last) + '</b>') : 'לחץ על נקודה ראשונה בתכנית') + '</span><span style="opacity:.65;font-size:11px">Shift = ישר · דאבל-קליק = סיום מדידה</span><button onclick="measUndo()" title="בטל את הנקודה האחרונה (Backspace)">↶</button><button onclick="measClear()" title="מחק את כל המדידות">🗑 נקה</button><button class="x" onclick="measStop()" title="יציאה מהמטר (Esc)">✕ סגור</button>';
+}
+function measUndo() { if (!measMode) return; const ch = measMode.chains[measMode.chains.length - 1]; if (!ch) return; ch.pop(); if (!ch.length) { measMode.chains.pop(); measMode.open = false; } else measMode.open = true; measDraw(); }
+function measClear() { if (!measMode) return; measMode.chains = []; measMode.open = false; measMode.cur = null; measDraw(); }
+function measHit(e) { return !!measMode && e.target && e.target.closest && !!e.target.closest('#canvasWrap') && !e.target.closest('#measBar'); }
+document.addEventListener('click', e => { if (!measHit(e)) return; e.preventDefault(); e.stopPropagation();
+  const p = measPt(e); let ch = measMode.open ? measMode.chains[measMode.chains.length - 1] : null;
+  if (!ch) { ch = []; measMode.chains.push(ch); measMode.open = true; }
+  const l = ch[ch.length - 1]; if (l && Math.hypot(l.x - p.x, l.y - p.y) * (getZ() || 1) < 3) return;   /* הלחיצה השנייה של דאבל-קליק */
+  ch.push(p); measMode.cur = null; measDraw(); }, true);
+document.addEventListener('dblclick', e => { if (!measHit(e)) return; e.preventDefault(); e.stopPropagation(); const ch = measMode.chains[measMode.chains.length - 1]; if (ch && ch.length < 2) measMode.chains.pop(); measMode.open = false; measMode.cur = null; measDraw(); }, true);
+for (const ev of ['mousedown', 'pointerdown']) document.addEventListener(ev, e => { if (measHit(e) && e.button === 0) e.stopPropagation(); }, true);   /* בלי בחירת ריבוע / גרירת מוקד בזמן מדידה */
+document.addEventListener('mousemove', e => { if (!measMode || !measMode.open) return; if (!(e.target && e.target.closest && e.target.closest('#canvasWrap'))) return; measMode.cur = measPt(e); measDraw(); }, true);
+document.addEventListener('keydown', e => { if (!measMode) return; const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (e.key === 'Escape') { e.stopPropagation(); measStop(); } else if (e.key === 'Enter') { const ch = measMode.chains[measMode.chains.length - 1]; if (ch && ch.length < 2) measMode.chains.pop(); measMode.open = false; measMode.cur = null; measDraw(); } else if (e.key === 'Backspace') { e.preventDefault(); measUndo(); } }, true);
+window.measToggle = measToggle; window.measStop = measStop; window.measUndo = measUndo; window.measClear = measClear; window.measDraw = measDraw;
 function canvasPt(e) {
   const r = $('#canvas').getBoundingClientRect();
   const Z = getZ();
