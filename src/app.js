@@ -7724,19 +7724,66 @@ async function patchDelAmp(ai) {
   uiToast('🗑 ' + (sm || 'המגבר') + ' הוסר מהארון' + (mode === 'offer' ? ' ומהצעת המחיר' : ' — נשאר בהצעה') + (nSpk ? ' · ' + nSpk + ' רמקולים חזרו לממתינים' : ''), 5000);
   if (zid && typeof smartWire === 'function') setTimeout(() => smartWire(zid), 250);
 }
-function patchBridge(ai) {
-  const a = PATCH.amps[ai];
-  a.bridge = !a.bridge;
-  a.u.bridged = a.bridge || undefined;   /* נשמר על המגבר בפרויקט */
-  if (a.bridge) {
-    for (let ch = 2; ch <= a.chTotal; ch += 2) {   /* זוגי מתמזג לאי-זוגי */
-      const from = ai + '|' + ch, to = ai + '|' + (ch - 1);
-      const ids = PATCH.slots[from] || [];
-      if (ids.length) { PATCH.slots[to] = (PATCH.slots[to] || []).concat(ids); PATCH.slots[from] = []; }
-    }
-  }
+/* ===== מצב המגבר לכל זוג ערוצים (אורי, 7.12.2026: "למגברים יש מצב — stereo: כניסה 1 הולכת ליציאה 1…; parallel: כניסה אחת הולכת
+   ל-2 יציאות; bridge: 2 יציאות הופכות ליציאה אחת") =====
+   u.pairMode = { '1': 'par' | 'br', '3': … } — מפתח = הערוץ האי-זוגי של הזוג; חסר = Stereo. u.bridged (הישן) = כל הזוגות בגשר, נשמר מסונכרן.
+   st: IN n → OUT n, IN n+1 → OUT n+1 (שתי יציאות פרוססור) · par: IN n מזין בתוך המגבר את OUT n וגם את OUT n+1 (יציאת פרוססור אחת, IN n+1 לא בשימוש) ·
+   br: OUT n + OUT n+1 = יציאה אחת חזקה מ-IN n (הרמקולים של הערוץ הזוגי עוברים לאי-זוגי, אום מינימלי ×2) */
+function ampPairBase(ch) { return ch % 2 ? ch : ch - 1; }
+function ampMode(u, ch) { const m = u && u.pairMode && u.pairMode[ampPairBase(ch)]; return m || (u && u.bridged ? 'br' : 'st'); }
+function ampInCh(u, ch) { return ampMode(u, ch) === 'st' ? ch : ampPairBase(ch); }   /* איזו כניסה מזינה את ערוץ היציאה הזה */
+function ampSetMode(u, base, mode, chTotal) {
+  const pm = {}; for (let b = 1; b + 1 <= chTotal; b += 2) { const m = ampMode(u, b); if (m !== 'st') pm[b] = m; }
+  if (mode === 'st') delete pm[base]; else pm[base] = mode;
+  u.pairMode = Object.keys(pm).length ? pm : undefined;
+  let all = chTotal >= 2; for (let b = 1; b + 1 <= chTotal; b += 2) if (pm[b] !== 'br') all = false;
+  u.bridged = all || undefined;
+}
+/* גשר: הרמקולים של הערוץ הזוגי עוברים לאי-זוגי (בטבלה הפתוחה; הכבלים מתעדכנים ב"חבר") */
+function patchBridgeMerge(ai, base) { const from = ai + '|' + (base + 1), to = ai + '|' + base, ids = PATCH.slots[from] || []; if (ids.length) { PATCH.slots[to] = (PATCH.slots[to] || []).concat(ids); PATCH.slots[from] = []; } }
+/* בורר המצב בכותרת המגבר שבטבלת היציאות: לכל זוג ערוצים S / P / B (במקום כפתור Bridge אחד לכל המגבר) */
+function patchPairModeHTML(a, ai) {
+  let h = '';
+  for (let b = 1; b + 1 <= a.chTotal; b += 2) { const m = ampMode(a.u, b);
+    const btn = (v, l, tip) => '<button onclick="patchAmpPairMode(\'' + a.rk.id + '\',\'' + a.u.id + '\',' + b + ',\'' + v + '\')" title="' + tip + '" style="font-size:10px;padding:1px 5px;border:none;border-inline-start:1px solid #ddd;cursor:pointer;' + (m === v ? (v === 'br' ? 'background:#6c5ce7;color:#fff;font-weight:700' : v === 'par' ? 'background:#0f6e56;color:#fff;font-weight:700' : 'background:#1a1e28;color:#fff;font-weight:700') : 'background:#fff;color:#666') + '">' + l + '</button>';
+    h += '<span title="מצב ערוצים ' + b + '–' + (b + 1) + '" style="display:inline-flex;align-items:center;border:1px solid #ddd;border-radius:7px;overflow:hidden;direction:ltr;vertical-align:middle;margin-inline-end:3px"><span style="font-size:9.5px;padding:0 4px;color:#8a8377;background:#f7f5f0">' + b + '-' + (b + 1) + '</span>'
+      + btn('st', 'St', 'Stereo — IN ' + b + ' → OUT ' + b + ' · IN ' + (b + 1) + ' → OUT ' + (b + 1)) + btn('par', 'Par', 'Parallel — IN ' + b + ' מזין את OUT ' + b + ' וגם את OUT ' + (b + 1)) + btn('br', 'Br', 'Bridge — OUT ' + b + '+' + (b + 1) + ' יציאה אחת: הספק ×2, אום מינימלי ×2 (' + (a.minOhm * 2) + 'Ω)') + '</span>'; }
+  return h;
+}
+function patchBridge(ai) {   /* כל הזוגות יחד (נשאר לשימוש פנימי) */
+  const a = PATCH.amps[ai], on = !a.u.bridged;
+  for (let b = 1; b + 1 <= a.chTotal; b += 2) { ampSetMode(a.u, b, on ? 'br' : 'st', a.chTotal); if (on) patchBridgeMerge(ai, b); }
+  a.bridge = !!a.u.bridged;
+  patchSigPairSync(a.rk, a.u, a.chTotal);
   save(); patchRender();
 }
+/* אחרי שינוי מצב: הפאצ׳ים פרוססור → מגבר מתיישרים — כניסה שלא בשימוש (הזוגית ב-par / br) מאבדת את הפאץ׳ שלה,
+   וכניסה שחזרה לשימוש (חזרה ל-Stereo) מקבלת פאץ׳ מיציאת הפרוססור הפנויה הבאה, אם הערוץ שלה מזין רמקולים */
+function patchSigPairSync(rk, amp, chTotal) {
+  const proc = rackProcUnit(rk); if (!proc || proc === amp || amp.sigNet) return;   /* מגבר שהוא בעצמו הפרוססור של הארון (XTA DPA) מקבל מקורות ישירות — אין לו פאצ׳ים מהפרוססור */
+  const feeds = ch => (P.cables || []).some(c => c.from === rk.id && c.fromUnit === amp.id && c.to !== rk.id && +(String(c.pOut || '').match(/\d+/) || [0])[0] === ch) || (PATCH && PATCH.amps.some((a, ai) => a.u === amp && (PATCH.slots[ai + '|' + ch] || []).length));
+  const need = new Set(); for (let ch = 1; ch <= chTotal; ch++) if (feeds(ch)) need.add(ampInCh(amp, ch));
+  const mine = c => c.from === rk.id && c.to === rk.id && c.toUnit === amp.id && c.internal === 'proc-amp', inOf = c => +(String(c.pIn || '').match(/\d+/) || [0])[0];
+  for (let b = 1; b + 1 <= chTotal; b += 2) if (ampMode(amp, b) !== 'st') P.cables = P.cables.filter(c => !(mine(c) && inOf(c) === b + 1));
+  const outs = procOuts(proc), taken = new Set(P.cables.filter(c => c.from === rk.id && c.to === rk.id && c.fromUnit === proc.id && c.pOut).map(c => c.pOut));
+  [...need].sort((x, y) => x - y).forEach(ch => { if (P.cables.some(c => mine(c) && inOf(c) === ch)) return; const pOut = outs.find(o => !taken.has(o)); if (pOut) taken.add(pOut);
+    P.cables.push({ id: uid('c'), from: rk.id, fromUnit: proc.id, pOut: pOut || undefined, to: rk.id, toUnit: amp.id, pIn: 'IN ' + ch, type: 'xlr', qty: '1', spec: '', len: 1, conn: 'xlrm', conn2: 'xlrf', internal: 'proc-amp',
+      note: 'פאץ׳ פנימי · ' + shortModel(proc.name) + ' ' + (pOut ? procOutLbl(proc, pOut) : '⚠ אין יציאה פנויה') + ' → ' + shortModel(amp.name) + ' IN ' + ch }); });
+}
+/* בורר המצב שבטבלת הכניסות */
+function patchAmpPairMode(rkId, ampId, base, mode) {
+  const rk = byId(rkId), amp = rk && (rk.units || []).find(u => u.id === ampId); if (!amp) return;
+  const ai = PATCH ? PATCH.amps.findIndex(a => a.u === amp) : -1, chTotal = ai >= 0 ? PATCH.amps[ai].chTotal : ampChCount(amp.name);
+  const was = ampMode(amp, base); if (was === mode) return;
+  ampSetMode(amp, base, mode, chTotal);
+  if (ai >= 0) { PATCH.amps[ai].bridge = !!amp.bridged; if (mode === 'br') patchBridgeMerge(ai, base); }
+  patchSigPairSync(rk, amp, chTotal);
+  if (!patchSigAll(rk, rackProcUnit(rk) || {}).some(c => c.manual)) { try { patchSigReorder(rkId, true); } catch (e) {} }
+  save(); render(); if (PATCH) patchRender();
+  const wired = (P.cables || []).some(c => c.from === rk.id && c.fromUnit === amp.id && c.to !== rk.id && +(String(c.pOut || '').match(/\d+/) || [0])[0] === base + 1);
+  uiToast({ st: '🎚 Stereo — IN ' + base + ' → OUT ' + base + ' · IN ' + (base + 1) + ' → OUT ' + (base + 1), par: '⇉ Parallel — IN ' + base + ' מזין את OUT ' + base + ' וגם את OUT ' + (base + 1) + ' · יציאת פרוססור אחת', br: '🌉 Bridge — OUT ' + base + '+' + (base + 1) + ' יציאה אחת מ-IN ' + base + ' · אום מינימלי ×2' }[mode] + ((mode === 'br' || was === 'br') && wired ? ' — לחץ ״חבר״ כדי לעדכן את כבלי הרמקולים' : ''), 7000);
+}
+window.patchAmpPairMode = patchAmpPairMode;
 function bridgeChW(name, z) {
   if (!z) return null;
   const w = ampChW(name, z / 2);
@@ -7808,7 +7855,8 @@ function patchRender() {
   const amps = PATCH.amps.map((a, ai) => {
     const chs = [];
     for (let ch = 1; ch <= a.chTotal; ch++) {
-      if (a.bridge && ch % 2 === 0) {
+      const brCh = ampMode(a.u, ch) === 'br';
+      if (brCh && ch % 2 === 0) {
         chs.push(`<div class="pchCh" style="opacity:.5"><span class="pchOut">OUT ${ch}</span>
           <div class="pchChips"><small style="color:#6c5ce7;font-size:10.5px">🌉 מגושר עם OUT ${ch - 1}</small></div><span class="pchZ emp">—</span></div>`);
         continue;
@@ -7816,11 +7864,11 @@ function patchRender() {
       const key = ai + '|' + ch, fo = a.foreign && a.foreign[ch], locked = !!fo, showFo = locked && PATCH.showAll !== false;
       const ids = fo ? (showFo ? fo.nodes.map(n => n.id) : []) : (PATCH.slots[key] || []);
       const nodeOf = id2 => fo ? fo.nodes.find(n => n.id === id2) : byId(id2);
-      const zz = fo ? patchZNodes(fo.nodes) : patchZ(ids), w = ids.length ? (a.bridge ? bridgeChW(a.u.name, zz) : ampChW(a.u.name, zz)) : null;
+      const zz = fo ? patchZNodes(fo.nodes) : patchZ(ids), w = ids.length ? (brCh ? bridgeChW(a.u.name, zz) : ampChW(a.u.name, zz)) : null;
       /* צריכת הרמקולים בערוץ — RMS מנתוני הדגם (150W ברירת מחדל כשלא ידוע) */
       const sw = ids.reduce((s3, id2) => { const n3 = nodeOf(id2); const pw = n3 ? spkWatt(n3) : null; return s3 + (pw == null ? 150 : +pw); }, 0);
       if (w) totAmpW += w; totSpkW += sw;
-      const minEff = a.bridge ? a.minOhm * 2 : a.minOhm;
+      const minEff = brCh ? a.minOhm * 2 : a.minOhm;
       const bad = ids.length && zz < minEff - 0.05;
       /* בדיוק על המינימום — חוקי, אבל בלי מרווח: כל רמקול נוסף יפיל את המגבר */
       const tight = ids.length && !bad && zz <= minEff * 1.02;
@@ -7849,7 +7897,7 @@ function patchRender() {
           <input type="number" min="1" max="16" value="${a.chTotal}" title="מספר ערוצי המגבר — ניתן לתיקון, נשמר לדגם" style="width:34px;font-size:11px;padding:1px 3px;border:1px solid #ddd;border-radius:5px;text-align:center" onchange="patchAmpSet(${ai},'ch',this.value)"> ערוצים ·
           מינ׳ <input type="number" min="1" max="16" step="0.1" value="${a.minOhm}" title="אום מינימלי לערוץ (סטריאו) — ניתן לתיקון, נשמר לדגם" style="width:38px;font-size:11px;padding:1px 3px;border:1px solid #ddd;border-radius:5px;text-align:center" onchange="patchAmpSet(${ai},'mo',this.value)">Ω ·
           ${esc(a.rk.name.slice(0, 14))} ·
-          <button onclick="patchBridge(${ai})" title="Bridge — גישור כל זוג ערוצים ליציאה אחת: הספק ×2, אום מינימלי ×2 (${a.minOhm * 2}Ω)" style="font-size:10.5px;padding:1px 7px;border-radius:7px;border:1px solid ${a.bridge ? '#6c5ce7' : '#ddd'};background:${a.bridge ? '#6c5ce7' : '#fff'};color:${a.bridge ? '#fff' : '#666'};cursor:pointer;font-weight:700">🌉 Bridge${a.bridge ? ' ✓' : ''}</button>
+          ${patchPairModeHTML(a, ai)}
           ${a.u.rearHide ? `<button onclick="patchAmpRearShow(${ai})" title="המגבר מוסתר בתצוגת גב הארון — החזר" style="font-size:10.5px;padding:1px 7px;border-radius:7px;border:1px solid #c96a13;background:#fff3e6;color:#8a4b00;cursor:pointer">👁 מוסתר בגב — החזר</button>` : ''}
           <button onclick="patchAmpMove(${ai},-1)" title="הזז את המגבר למעלה בארון (ובטבלה)" style="font-size:10.5px;padding:1px 6px;border-radius:7px;border:1px solid #ddd;background:#fff;color:#555;cursor:pointer">▲</button><button onclick="patchAmpMove(${ai},1)" title="הזז את המגבר למטה בארון (ובטבלה)" style="font-size:10.5px;padding:1px 6px;border-radius:7px;border:1px solid #ddd;background:#fff;color:#555;cursor:pointer">▼</button>
           <button onclick="patchDelAmp(${ai})" title="מחק את המגבר — מהארון, מתצוגת הגב בלבד, או גם מהצעת המחיר" style="font-size:10.5px;padding:1px 7px;border-radius:7px;border:1px solid #e3b0b0;background:#fdf0f0;color:#c1121f;cursor:pointer">🗑</button></small></div>${chs.join('')}</div>`;
@@ -8576,7 +8624,7 @@ function patchSigRacks() {
   return P.nodes.filter(n => n.kind === 'rack' && !n.hidden).map(rk => {
     const us = rk.units || [], proc = rackProcUnit(rk);
     /* מגבר עם DSP פנימי (DYNAMIQ, DPA…) הוא מגבר — לא "פרוססור" — ומופיע כאן עם בחירת הסיגנל שלו */
-    const amps = us.filter(u => u !== proc && (u.cat === 'amp' || /מגבר|amplifier/i.test(u.name || '')));
+    const amps = us.filter(u => u !== proc && (u.cat === 'amp' || /מגבר|amplifier/i.test(u.name || '')) && !/^\s*(קייס|case|flight\s?case)(?![א-ת\w])/i.test(u.name || ''));   /* קייס של ארון ("קייס 3U…") אינו מגבר, גם אם נרשם בקטגוריית מגברים */
     return proc && amps.length ? { rk, proc, amps } : null;
   }).filter(Boolean);
 }
@@ -8619,7 +8667,7 @@ function patchSigReorder(rkId, quiet) {
 }
 function patchSigBlockHTML() {
   const R = patchSigRacks(); if (!R.length) return '';
-  return '<div style="height:1px;background:#e3ded3;margin:14px 0 10px"></div><div style="font-size:12.5px;font-weight:800;margin-bottom:3px">🎚 סיגנל מהפרוססור אל המגברים</div><div style="font-size:11px;color:#8a8377;margin-bottom:8px">איזו יציאת פרוססור מזינה כל כניסת מגבר, או כניסה שמוזנת במקביל (LNK) מכניסה אחרת. שינוי כאן נשמר מיד. סדר ברירת המחדל: סאבים ← טופים ← פיזורים.</div>' +
+  return '<div style="height:1px;background:#e3ded3;margin:14px 0 10px"></div><div style="font-size:12.5px;font-weight:800;margin-bottom:3px">🎚 סיגנל מהפרוססור אל המגברים</div><div style="font-size:11px;color:#8a8377;margin-bottom:8px">לכל זוג ערוצים בוחרים את מצב המגבר (Stereo / Parallel / Bridge), ואיזו יציאת פרוססור מזינה כל כניסה — או כניסה שמוזנת במקביל (LNK) מכניסה אחרת. שינוי כאן נשמר מיד. סדר ברירת המחדל: סאבים ← טופים ← פיזורים.</div>' +
     R.map(({ rk, proc, amps }) => {
       const outs = procOuts(proc);
       const pd = unitDanteOk(proc), all = patchSigAll(rk, proc), missing = all.filter(c => !c.pOut).length;
@@ -8635,17 +8683,27 @@ function patchSigBlockHTML() {
           const k = +(String(lp).match(/\d+/) || [0])[0]; if (A === amp && k === ch) return '';
           const cur = c.fromUnit === A.id && c.pOut === lp; if (!cur && !fedIn.has(A.id + '|IN ' + k)) return '';   /* רק כניסה שיש לה מקור */
           return '<option value="L|' + A.id + '|' + esc(lp) + '"' + (cur ? ' selected' : '') + '>🔗 במקביל ל-IN ' + k + (A === amp ? '' : ' של ' + esc(shortModel(A.name)) + ' U' + (A.pos + 1)) + ' (' + esc(lp) + ')</option>'; }).join('')).join('');
+        /* מצב המגבר לכל זוג ערוצים: Stereo / Parallel / Bridge — קובע כמה כניסות (ויציאות פרוססור) הזוג צריך */
+        const chT = (PATCH && (PATCH.amps.find(a => a.u === amp) || {}).chTotal) || ampChCount(amp.name) || 2;
+        const MD = { st: 'כניסה לכל יציאה', par: 'כניסה אחת מזינה את שתי היציאות', br: 'שתי היציאות הופכות ליציאה אחת חזקה' };
+        const mBtn = (b, v, l, tip) => { const on = ampMode(amp, b) === v; return '<button onclick="patchAmpPairMode(\'' + rk.id + '\',\'' + amp.id + '\',' + b + ',\'' + v + '\')" title="' + tip + '" style="padding:2px 9px;font-size:11px;border:none;border-inline-start:1px solid #d8d2c6;cursor:pointer;' + (on ? 'background:#1a1e28;color:#fff;font-weight:700' : 'background:#fff;color:#555') + '">' + l + '</button>'; };
+        let modeBar = '', idle = '';
+        if (!net) for (let b = 1; b + 1 <= chT; b += 2) { const m = ampMode(amp, b);
+          modeBar += '<div style="display:flex;gap:8px;align-items:center;padding:5px 10px;border-top:1px solid #f0ede8;font-size:11.5px;background:#fbfaf7"><span style="color:#555;white-space:nowrap">מצב ערוצים ' + b + '–' + (b + 1) + ':</span><span style="display:inline-flex;border:1px solid #d8d2c6;border-radius:8px;overflow:hidden;direction:ltr">'
+            + mBtn(b, 'st', 'Stereo', 'IN ' + b + ' → OUT ' + b + ' · IN ' + (b + 1) + ' → OUT ' + (b + 1) + ' — שתי יציאות פרוססור') + mBtn(b, 'par', 'Parallel', 'IN ' + b + ' מזין בתוך המגבר את OUT ' + b + ' וגם את OUT ' + (b + 1) + ' — יציאת פרוססור אחת') + mBtn(b, 'br', 'Bridge', 'OUT ' + b + ' + OUT ' + (b + 1) + ' = יציאה אחת חזקה מ-IN ' + b + ' — הספק ×2, אום מינימלי ×2')
+            + '</span><span style="flex:1;color:#8a8377;font-size:11px">' + MD[m] + '</span></div>';
+          if (m !== 'st') idle += '<div style="display:flex;gap:8px;align-items:center;padding:4px 10px;border-top:1px solid #f0ede8;font-size:11.5px;color:#8a8377;background:#f6f4fd"><b style="width:40px;color:#b9b2a4">IN ' + (b + 1) + '</b><span style="flex:1">' + (m === 'par' ? '⇉ לא מחובר — OUT ' + (b + 1) + ' מוזן מ-IN ' + b + ' (Parallel במגבר)' : '🌉 לא מחובר — OUT ' + b + '+' + (b + 1) + ' מגושרים ומוזנים מ-IN ' + b) + '</span></div>'; }
         const rows = net
           ? '<div style="padding:7px 10px;font-size:12px;color:#4b3fb8">🌐 Dante — ' + esc(shortModel(proc.name)) + ' → ' + esc(shortModel(amp.name)) + ' בכבל רשת אחד, כל הערוצים ברשת' + (ok ? '' : ' · <b style="color:#c1121f">⚠ לא זוהתה יכולת Dante ב' + (pd ? '' : 'פרוססור') + (!pd && !ad ? ' וב' : '') + (ad ? '' : 'מגבר') + ' — בדוק מול המפרט</b>') + '</div>'
           : (xl.length ? xl.map(c => { const ch = +(String(c.pIn || '').match(/\d+/) || [0])[0], isProc = c.fromUnit === proc.id;
               /* אייקון "במקביל" בין שתי כניסות סמוכות: הכניסה הזאת מוזנת מה-LNK של הכניסה שמעליה */
               const prevC = xl.find(q => +(String(q.pIn || '').match(/\d+/) || [0])[0] === ch - 1), parOn = c.fromUnit === amp.id && c.pOut === 'LNK ' + (ch - 1);
               const parBtn = prevC ? '<button onclick="patchSigPar(\'' + c.id + '\',\'' + amp.id + '\',' + (ch - 1) + ')" title="' + (parOn ? 'IN ' + ch + ' מוזן במקביל ל-IN ' + (ch - 1) + ' — לחץ לביטול' : 'חבר את IN ' + ch + ' במקביל ל-IN ' + (ch - 1) + ' (גשר מ-LNK ' + (ch - 1) + ')') + '" style="position:absolute;right:14px;top:-11px;width:26px;height:20px;padding:0;border-radius:10px;font-size:11px;line-height:18px;z-index:2;cursor:pointer;border:1.5px solid ' + (parOn ? '#4b3fb8' : '#d5d0c6') + ';background:' + (parOn ? '#4b3fb8' : '#fff') + ';color:' + (parOn ? '#fff' : '#999') + '">🔗</button>' : '';
-              return '<div style="position:relative;display:flex;gap:8px;align-items:center;padding:4px 10px;border-top:1px solid #f0ede8;font-size:12px' + (parOn ? ';background:#f6f4fd' : '') + '">' + parBtn + '<b style="width:40px;color:#c9502e">' + esc(c.pIn || '') + '</b><span style="flex:1;min-width:0;font-size:11.5px;line-height:1.5" title="' + SIG_CLS[patchSigClass(rk, amp, ch)].replace(/^\S+\s*/, '') + '">' + SIG_CLS[patchSigClass(rk, amp, ch)].split(' ')[0] + ' ' + patchSigDestHTML(rk, amp, ch) + '</span><span style="color:#888">⟵</span><select onchange="patchSigSet(\'' + c.id + '\',this.value)" style="flex:0 1 230px;min-width:150px;font-size:12px;padding:3px 6px;' + (!c.pOut ? 'border-color:#e9b4b4;background:#fdf7f7' : '') + '">' +
+              return '<div style="position:relative;display:flex;gap:8px;align-items:center;padding:4px 10px;border-top:1px solid #f0ede8;font-size:12px' + (parOn ? ';background:#f6f4fd' : '') + '">' + parBtn + '<b style="width:40px;color:#c9502e">' + esc(c.pIn || '') + '</b><span style="flex:1;min-width:0;font-size:11.5px;line-height:1.5" title="' + SIG_CLS[patchSigClass(rk, amp, ch)].replace(/^\S+\s*/, '') + '">' + SIG_CLS[patchSigClass(rk, amp, ch)].split(' ')[0] + ' ' + patchSigDestHTML(rk, amp, ch) + (ch % 2 && ampMode(amp, ch) === 'par' && patchSigDest(rk, amp, ch + 1).length ? ' <span style="color:#8a8377">+ OUT ' + (ch + 1) + ':</span> ' + patchSigDestHTML(rk, amp, ch + 1) : '') + '</span><span style="color:#888">⟵</span><select onchange="patchSigSet(\'' + c.id + '\',this.value)" style="flex:0 1 230px;min-width:150px;font-size:12px;padding:3px 6px;' + (!c.pOut ? 'border-color:#e9b4b4;background:#fdf7f7' : '') + '">' +
               '<option value="">— בלי יציאה —</option>' + outs.map(o => '<option value="P|' + esc(o) + '"' + (isProc && c.pOut === o ? ' selected' : '') + '>' + esc(shortModel(proc.name)) + ' · ' + esc(o) + '</option>').join('') + (isProc && c.pOut && !outs.includes(c.pOut) ? '<option selected value="P|' + esc(c.pOut) + '">' + esc(c.pOut) + ' (לא בגב שבספרייה)</option>' : '') + lnkOpts(c, ch) + '</select></div>'; }).join('')
             : '<div style="padding:7px 10px;font-size:11.5px;color:#8a8377">אין עדיין פאצ׳ים — ייווצרו ב"חבר" לערוצים שמזינים רמקולים</div>');
         return '<div style="border:1px solid #e3ded3;border-radius:10px;margin-bottom:8px;overflow:hidden;background:#fff"><div style="display:flex;gap:8px;align-items:center;padding:6px 10px;background:#f7f5f0"><b style="flex:1;font-size:12.5px">🎚 ' + esc(shortModel(amp.name) || amp.name.slice(0, 28)) + ' <span style="font-weight:400;color:#8a8377">· U' + (amp.pos + 1) + ' · ' + esc(rk.name.slice(0, 22)) + '</span></b>' +
-          '<select onchange="patchSigMode(\'' + rk.id + '\',\'' + amp.id + '\',this.value)" style="font-size:11.5px;padding:2px 6px" title="איך הסיגנל מגיע למגבר"><option value="xlr"' + (net ? '' : ' selected') + '>XLR אנלוגי</option><option value="dante"' + (net === 'dante' ? ' selected' : '') + '>🌐 Dante' + (ok ? '' : ' ⚠') + '</option><option value="aes67"' + (net === 'aes67' ? ' selected' : '') + '>🌐 AES67 (מתג רשת + Cat6)' + (okA ? '' : ' ⚠') + '</option></select></div>' + rows + '</div>';
+          '<select onchange="patchSigMode(\'' + rk.id + '\',\'' + amp.id + '\',this.value)" style="font-size:11.5px;padding:2px 6px" title="איך הסיגנל מגיע למגבר"><option value="xlr"' + (net ? '' : ' selected') + '>XLR אנלוגי</option><option value="dante"' + (net === 'dante' ? ' selected' : '') + '>🌐 Dante' + (ok ? '' : ' ⚠') + '</option><option value="aes67"' + (net === 'aes67' ? ' selected' : '') + '>🌐 AES67 (מתג רשת + Cat6)' + (okA ? '' : ' ⚠') + '</option></select></div>' + modeBar + rows + idle + '</div>';
       }).join('');
     }).join('');
 }
@@ -8731,7 +8789,7 @@ function patchSigMode(rkId, ampId, mode) {
   } else {
     delete amp.sigNet; P.cables = rest; netProcCleanup(rk);
     /* חזרה ל-XLR: פאץ׳ לכל ערוץ מגבר שמזין רמקולים, מיציאת הפרוססור הפנויה הבאה (לפי הגב שבספרייה) */
-    const chs = [...new Set(P.cables.filter(c => c.from === rkId && c.fromUnit === ampId && c.to !== rkId).map(c => +(String(c.pOut || '').match(/\d+/) || [0])[0]).filter(Boolean))].sort((a, b) => a - b);
+    const chs = [...new Set(P.cables.filter(c => c.from === rkId && c.fromUnit === ampId && c.to !== rkId).map(c => +(String(c.pOut || '').match(/\d+/) || [0])[0]).filter(Boolean).map(ch => ampInCh(amp, ch)))].sort((a, b) => a - b);
     const outs = procOuts(proc);
     const taken = new Set(P.cables.filter(c => c.from === rkId && c.to === rkId && c.fromUnit === proc.id && c.pOut).map(c => c.pOut));
     chs.forEach(ch => { const pOut = outs.find(o => !taken.has(o)); if (pOut) taken.add(pOut);
@@ -8949,8 +9007,9 @@ async function patchApply() {
       continue;
     }
     const dlyTxt = dlyPlanMap[key] != null ? ' · ⏱ דיליי ' + (dlyPlanMap[key] ? '~' + dlyPlanMap[key].toFixed(1) + 'ms' : '0ms (ייחוס)') : '';
-    const pOutLbl = a.bridge ? 'OUT ' + ch + '+' + (ch + 1) + ' Bridge' : 'OUT ' + ch;
-    const brTxt = a.bridge ? ' · 🌉 Bridge' : '';
+    const brCh = ampMode(a.u, ch) === 'br', parCh = ampMode(a.u, ch) === 'par';
+    const pOutLbl = brCh ? 'OUT ' + ch + '+' + (ch + 1) + ' Bridge' : 'OUT ' + ch;
+    const brTxt = brCh ? ' · 🌉 Bridge' : parCh ? ' · ⇉ Parallel (IN ' + ampPairBase(ch) + ')' : '';
     /* ריצות לפי כפתורי ה-🔗: רמקולים מקושרים = שרשרת אחת; כל ריצה מקבלת קו משלה מהריכוז */
     const runs = [];
     let cur = [nodes[0]];
@@ -8985,7 +9044,7 @@ async function patchApply() {
     Object.entries(PATCH.slots).forEach(([key, ids]) => { if (ids.length) { const [ai, ch] = key.split('|').map(Number); (used[ai] = used[ai] || []).push(ch); } });
     const outIdx = {};   /* לכל פרוססור: כמה יציאות כבר נוצלו */
     PATCH.amps.forEach((a, ai) => {
-      const chs = (used[ai] || []).sort((x, y) => x - y); if (!chs.length) return;
+      const chs = [...new Set((used[ai] || []).map(ch => ampInCh(a.u, ch)))].sort((x, y) => x - y); if (!chs.length) return;   /* Parallel / Bridge: שני הערוצים מוזנים מהכניסה האי-זוגית */
       const proc = rackProcUnit(a.rk); if (!proc) return;
       if (a.u.sigNet) return;   /* המגבר מקבל סיגנל ב-Dante — בלי פאצ׳ים אנלוגיים */
       /* יציאות הפרוססור לפי הגב שלו (מהספרייה) — לא מניחים OUT 1..N */
@@ -9017,8 +9076,9 @@ async function patchApply() {
     P.cables = P.cables.filter(c => {
       if (c.internal !== 'proc-amp') return true;
       const ai = PATCH.amps.findIndex(a => a.rk.id === c.to && a.u.id === c.toUnit); if (ai < 0) return true;
-      const ch = +(String(c.pIn).match(/\d+/) || [0])[0];
-      return (PATCH.slots[ai + '|' + ch] || []).length > 0;
+      const ch = +(String(c.pIn).match(/\d+/) || [0])[0], A = PATCH.amps[ai];
+      for (let o = 1; o <= A.chTotal; o++) if (ampInCh(A.u, o) === ch && (PATCH.slots[ai + '|' + o] || []).length) return true;
+      return false;
     });
   }
   /* ערוצים שרוקנו לגמרי — הקווים הישנים שלהם נמחקים */
