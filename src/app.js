@@ -3432,6 +3432,13 @@ function layerTagNodes() {
 function nodeSetLayer(id, l) { const n = byId(id); if (!n) return; pushHistory(); n.layer = l; if (!layerHas(n)) { sel = null; uiToast('המוקד עבר לשכבת ' + (DISC_NAME[l] || l) + ' — הוא מוצג שם ובשכבת "הכל"', 5000); } save(); render(); }
 window.nodeSetLayer = nodeSetLayer; window.layerApply = layerApply;
 /* פנלים חכמים / קיפדים שנכנסו לארון — יוצאים ממנו ונעשים מוקד על התכנית ליד הארון (כמו עמדת DJ); הכבלים שלהם עוברים למוקד החדש */
+/* פאץ׳ "פרוססור → מגבר" מיחידה אל עצמה (DPA OUT 6 → DPA IN 3) — נוצר ב"חבר" כשהמגבר הוא גם הפרוססור של הארון; הוא חסר משמעות ותפס יציאות AUX.
+   נמחק מכל פרויקט שנפתח (אורי, 7.12.2026: "מגבר DPA לא יכול להיות הכניסה DSP של עצמו") */
+function procSelfPatchRepair() {
+  const n0 = (P.cables || []).length; if (!n0) return;
+  P.cables = P.cables.filter(c => !(c.internal === 'proc-amp' && c.from === c.to && c.fromUnit && c.fromUnit === c.toUnit));
+  if (P.cables.length !== n0) { try { save(); } catch (e) {} }
+}
 function keypadRepairRacks() {
   let n = 0;
   for (const rk of (P.nodes || []).slice()) {
@@ -3454,7 +3461,8 @@ function keypadRepairRacks() {
 }
 function layerBarHTML() {
   if (typeof fxRepairNodes === 'function') { try { fxRepairNodes(); } catch (e) { console.warn(e); } }
-  try { keypadRepairRacks(); } catch (e) { console.warn(e); }   /* בכל רינדור (זול; שומר רק כשתיקן) — גם אחרי שה-store מגיע מהשרת ומחליף את הנתונים */
+  try { keypadRepairRacks(); } catch (e) { console.warn(e); }
+  try { procSelfPatchRepair(); } catch (e) { console.warn(e); }   /* בכל רינדור (זול; שומר רק כשתיקן) — גם אחרי שה-store מגיע מהשרת ומחליף את הנתונים */
   try { layerTagNodes(); } catch (e) { console.warn(e); }
   const L = P.layer || 'audio', cnt = { audio: 0, light: 0, video: 0 };
   (P.nodes || []).forEach(n => { if (n.hidden) return; const l = nodeLayer(n); if (cnt[l] != null) cnt[l]++; });
@@ -4606,6 +4614,7 @@ function renderNodes() {
           REARUNIT[u.id] = { top, h };
           const rightItems = items.filter(isRight), R = rightItems.length;
           let conns = '', li = 0, ri = 0;
+          const outPos = {}, isAmpU = isAmpUnit(u);   /* מיקומי יציאות הרמקול — לאייקון מצב הזוג (Stereo / Parallel / Bridge) */
           items.forEach((it, ii) => {
             let cx, cyi = cy;
             if (im) {
@@ -4625,9 +4634,11 @@ function renderNodes() {
             /* צילום לדוח: תמונה של הפנימיים בלבד / של היוצאים בלבד — המחבר מסומן רק בכבל הרלוונטי */
             if (cc && window.__rearFilter === 'int' && cc.from !== cc.to) cc = null;
             if (cc && window.__rearFilter === 'ext' && cc.from === cc.to) cc = null;
-            const tt = cc
+            if (isAmpU && it.t === 'speakon') { const om = /^OUT\s*(\d+)$/.exec(it.port || ''); if (om) outPos[+om[1]] = { cx, cy: cyi }; }
+            let tt = cc
               ? `${it.label} ${role === 'out' ? '⟶ אל' : '⟵ מ'}: ${endNameTxt(cc[role === 'out' ? 'to' : 'from'], cc[role === 'out' ? 'toUnit' : 'fromUnit'])} · כבל ${LBL2[cc.id]}`
               : (it.port ? `${it.label} — לחץ לחיבור (מכל סדר)` : it.label);
+            if (isAmpU && it.t === 'dip') tt = 'MODE — מצב המגבר: ' + ampModeSummary(u);
             const click = !it.port ? '' : cc ? `pickCable('${cc.id}')` : `portClick('${n.id}','${u.id}','${it.port}',${role === 'out'})`;
             const cursor = it.port ? 'cursor:pointer' : '';
             const col = cc ? cableColor(cc) : null;
@@ -4656,6 +4667,7 @@ function renderNodes() {
                 <div style="position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);background:${chipBg};color:${chipTxt};font-size:7.5px;font-weight:800;padding:0 3px;border-radius:3px;line-height:11px;white-space:nowrap;box-shadow:0 0 0 1px rgba(0,0,0,.45)">${esc(it.label)}</div>
               </div></div>`;
           });
+          if (isAmpU) conns += rearPairModeHTML(n, u, outPos);
           rows += `<div class="runit${picked}" data-runit="${u.id}" style="top:${top}px;height:${h}px">
             <div class="runit-panel${im ? ' photo' : ''}" style="width:${panelW}px;height:${h}px;flex:none${im ? `;background-color:#0b0d12;background-image:url('${im.url}')${fH ? `,url('${im.furl}')` : ''};background-position:${(-cr.x / cr.w * panelW).toFixed(1)}px ${(imTop - cr.y / cr.h * imH).toFixed(1)}px${fH ? `,0 ${fTop}px` : ''};background-size:${(panelW * 100 / cr.w).toFixed(1)}px ${(imH * 100 / cr.h).toFixed(1)}px${fH ? `,${panelW}px ${fH}px` : ''};background-repeat:no-repeat` : ''}">${conns}</div>
             <div style="width:${CHW}px;flex:none"></div>
@@ -7740,7 +7752,49 @@ function ampSetMode(u, base, mode, chTotal) {
   u.bridged = all || undefined;
 }
 /* גשר: הרמקולים של הערוץ הזוגי עוברים לאי-זוגי (בטבלה הפתוחה; הכבלים מתעדכנים ב"חבר") */
+/* ===== שם הדגם של יחידה בארון (אורי, 7.12.2026: "חסר דגם המגבר המלא — מאוד לא ברור") =====
+   עד עכשיו יחידה שנכנסה לארון מקיט / מהאזור קיבלה את 40 התווים הראשונים של שם הפריט — "מגבר תוצרת FUNKTION-ONE מדגם FUNKTION-ON" —
+   והדגם עצמו (D80Q … DSP DPA) נחתך: הכותרות הציגו "FUNKTION-ON", והמגבר זוהה כמגבר גנרי של 2 ערוצים.
+   unitFullName: השם המלא משורת ההצעה (לפי srcIid, או שורה שהשם שלה מתחיל בשם החתוך). unitLbl: מה שאחרי "מדגם" — לכותרות.
+   unitTrunc: היחידה נושאת שם חתוך. unitNameFix: המשתמש מאשר — השם המלא נכנס ליחידה (והנתונים הטכניים מזוהים לפיו) */
+function unitFullName(u) { const nm = String((u && u.name) || ''); if (!nm || typeof impItems === 'undefined') return nm;
+  const it = (u.srcIid && impItems.find(x => x.iid === u.srcIid && String(x.name).startsWith(nm.slice(0, 30)))) || (nm.length >= 30 ? impItems.find(x => String(x.name).length > nm.length && String(x.name).startsWith(nm)) : null);
+  return it ? String(it.name) : nm; }
+function unitTrunc(u) { return !!u && unitFullName(u).length > String(u.name || '').length; }
+function unitLbl(u) { const full = unitFullName(u).replace(/\s+/g, ' ').trim(), m = /מדגם\s+(.+)$/.exec(full);
+  return (m ? m[1] : full.replace(/^(מגבר|פרוססור)\s+(תוצרת\s+)?/, '')).slice(0, 44) || shortModel(full); }
+function unitTruncHTML(rk, u) { return unitTrunc(u) ? ' <button onclick="unitNameFix(\'' + rk.id + '\',\'' + u.id + '\')" title="שם היחידה בארון נחתך (״' + esc(u.name) + '״), ולכן הנתונים הטכניים של הדגם לא זוהו — מספר הערוצים, ההספק והיציאות מוצגים כמגבר גנרי. לחיצה מחזירה את השם המלא" style="font-size:10.5px;padding:1px 7px;border-radius:7px;border:1px solid #e0a100;background:#fff3cd;color:#7a4b00;cursor:pointer;font-weight:700">⚠ הדגם לא זוהה — תקן</button>' : ''; }
+function unitNameFix(rkId, uId) {
+  const rk = byId(rkId), u = rk && (rk.units || []).find(x => x.id === uId); if (!u) return;
+  const full = unitFullName(u); if (full === u.name) return;
+  const it = impItems.find(x => x.name === full), ch0 = ampChCount(u.name);
+  u.name = full; if (it && !u.srcIid) u.srcIid = it.iid; if (/מגבר|amplif/i.test(full)) u.cat = 'amp';
+  const ch1 = ampChCount(u.name), aux = unitAuxOuts(u);
+  if (PATCH) patchClose();
+  save(); render();
+  uiToast('✓ ' + unitLbl(u) + ' — הדגם זוהה: ' + ch1 + ' ערוצים' + (ch1 !== ch0 ? ' (הוצג ' + ch0 + ')' : '') + (aux ? ' · ' + aux + ' יציאות AUX (פרוססור מובנה)' : '') + '. פתח שוב את טבלת החיווט ובדוק את הניתוב של המגבר הזה', 10000);
+}
+window.unitNameFix = unitNameFix;
 function patchBridgeMerge(ai, base) { const from = ai + '|' + (base + 1), to = ai + '|' + base, ids = PATCH.slots[from] || []; if (ids.length) { PATCH.slots[to] = (PATCH.slots[to] || []).concat(ids); PATCH.slots[from] = []; } }
+/* ===== אייקון המצב על גב הארון (אורי, 7.12.2026: "parallel / stereo / bridge יכולים להיות בכל מגבר על פני כל הכניסות והיציאות —
+   לדעתי זה צריך להיות באייקונים שמופיעים בגב הארון ומראים מה הם אם אני בהאבר מעליהם") =====
+   בין כל שתי יציאות רמקול סמוכות (1–2, 3–4…) של כל מגבר בתצוגת הגב יש תג קטן: ST / PAR / BR. ריחוף מסביר מה המצב עושה; לחיצה מחליפה
+   Stereo → Parallel → Bridge. גם מחבר ה-MODE (אם קיים בגב) מציג בריחוף את המצב של כל הזוגות */
+const AMP_MODE_NM = { st: 'Stereo', par: 'Parallel', br: 'Bridge' };
+function ampModeTip(b, m) { return 'ערוצים ' + b + '–' + (b + 1) + ' · ' + AMP_MODE_NM[m] + ' — ' + ({ st: 'IN ' + b + ' → OUT ' + b + ' · IN ' + (b + 1) + ' → OUT ' + (b + 1) + ' (כניסה לכל יציאה)', par: 'IN ' + b + ' מזין את OUT ' + b + ' וגם את OUT ' + (b + 1) + ' (כניסה אחת לשתי היציאות)', br: 'OUT ' + b + ' + OUT ' + (b + 1) + ' הופכים ליציאה אחת מ-IN ' + b + ' (הספק ×2, אום מינימלי ×2)' })[m]; }
+function ampModeSummary(u) { const n = ampChCount(u.name) || 2, o = []; for (let b = 1; b + 1 <= n; b += 2) o.push(b + '–' + (b + 1) + ' ' + AMP_MODE_NM[ampMode(u, b)]); return o.join(' · ') || 'Stereo'; }
+function rearPairModeHTML(rk, u, outPos) {
+  const n = ampChCount(u.name) || 2, COL = { st: ['#eef0f4', '#2d3444'], par: ['#0f6e56', '#fff'], br: ['#6c5ce7', '#fff'] }, TXT = { st: 'ST', par: 'PAR', br: 'BR' }; let h = '';
+  for (let b = 1; b + 1 <= n; b += 2) { const p1 = outPos[b], p2 = outPos[b + 1]; if (!p1 || !p2) continue;
+    const m = ampMode(u, b), mx = (p1.cx + p2.cx) / 2, gap = Math.abs(p2.cx - p1.cx) - 36, between = gap >= 30 && Math.abs(p1.cy - p2.cy) < 12;
+    const my = between ? (p1.cy + p2.cy) / 2 : Math.max(p1.cy, p2.cy) + 28, x1 = Math.min(p1.cx, p2.cx), x2 = Math.max(p1.cx, p2.cx);
+    /* סוגר דק מתחת לזוג + התג במרכזו */
+    if (!between) h += '<div style="position:absolute;left:' + x1 + 'px;top:' + (my - 6) + 'px;width:' + (x2 - x1) + 'px;height:6px;border:1.5px solid ' + (m === 'st' ? '#6b7385' : COL[m][0]) + ';border-top:none;border-radius:0 0 6px 6px;pointer-events:none;opacity:.9"></div>';
+    h += '<div onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();rearPairMode(\'' + rk.id + '\',\'' + u.id + '\',' + b + ')" title="' + ampModeTip(b, m) + ' · לחיצה מחליפה: Stereo → Parallel → Bridge" style="position:absolute;left:' + (mx - 15) + 'px;top:' + (my - 7) + 'px;width:30px;height:14px;line-height:14px;text-align:center;border-radius:7px;background:' + COL[m][0] + ';color:' + COL[m][1] + ';font-size:8.5px;font-weight:800;letter-spacing:.3px;cursor:pointer;box-shadow:0 0 0 1px rgba(0,0,0,.55);z-index:6;direction:ltr">' + TXT[m] + '</div>'; }
+  return h;
+}
+function rearPairMode(rkId, uId, base) { const rk = byId(rkId), u = rk && (rk.units || []).find(x => x.id === uId); if (!u) return; patchAmpPairMode(rkId, uId, base, { st: 'par', par: 'br', br: 'st' }[ampMode(u, base)]); }
+window.rearPairMode = rearPairMode;
 /* בורר המצב בכותרת המגבר שבטבלת היציאות: לכל זוג ערוצים S / P / B (במקום כפתור Bridge אחד לכל המגבר) */
 function patchPairModeHTML(a, ai) {
   let h = '';
@@ -7777,11 +7831,14 @@ function patchAmpPairMode(rkId, ampId, base, mode) {
   const was = ampMode(amp, base); if (was === mode) return;
   ampSetMode(amp, base, mode, chTotal);
   if (ai >= 0) { PATCH.amps[ai].bridge = !!amp.bridged; if (mode === 'br') patchBridgeMerge(ai, base); }
+  else { const chOf = c => +(String(c.pOut || '').match(/\d+/) || [0])[0], spk = c => c.from === rk.id && c.fromUnit === amp.id && c.to !== rk.id;
+    if (mode === 'br') (P.cables || []).forEach(c => { if (spk(c) && (chOf(c) === base || chOf(c) === base + 1)) c.pOut = 'OUT ' + base + '+' + (base + 1) + ' Bridge'; });
+    else if (was === 'br') (P.cables || []).forEach(c => { if (spk(c) && chOf(c) === base && /Bridge/.test(c.pOut || '')) c.pOut = 'OUT ' + base; }); }
   patchSigPairSync(rk, amp, chTotal);
   if (!patchSigAll(rk, rackProcUnit(rk) || {}).some(c => c.manual)) { try { patchSigReorder(rkId, true); } catch (e) {} }
   save(); render(); if (PATCH) patchRender();
   const wired = (P.cables || []).some(c => c.from === rk.id && c.fromUnit === amp.id && c.to !== rk.id && +(String(c.pOut || '').match(/\d+/) || [0])[0] === base + 1);
-  uiToast({ st: '🎚 Stereo — IN ' + base + ' → OUT ' + base + ' · IN ' + (base + 1) + ' → OUT ' + (base + 1), par: '⇉ Parallel — IN ' + base + ' מזין את OUT ' + base + ' וגם את OUT ' + (base + 1) + ' · יציאת פרוססור אחת', br: '🌉 Bridge — OUT ' + base + '+' + (base + 1) + ' יציאה אחת מ-IN ' + base + ' · אום מינימלי ×2' }[mode] + ((mode === 'br' || was === 'br') && wired ? ' — לחץ ״חבר״ כדי לעדכן את כבלי הרמקולים' : ''), 7000);
+  uiToast({ st: '🎚 Stereo — IN ' + base + ' → OUT ' + base + ' · IN ' + (base + 1) + ' → OUT ' + (base + 1), par: '⇉ Parallel — IN ' + base + ' מזין את OUT ' + base + ' וגם את OUT ' + (base + 1) + ' · יציאת פרוססור אחת', br: '🌉 Bridge — OUT ' + base + '+' + (base + 1) + ' יציאה אחת מ-IN ' + base + ' · אום מינימלי ×2' }[mode] + ((mode === 'br' || was === 'br') && wired && ai >= 0 ? ' — לחץ ״חבר״ כדי לעדכן את כבלי הרמקולים' : ''), 7000);
 }
 window.patchAmpPairMode = patchAmpPairMode;
 function bridgeChW(name, z) {
@@ -7892,7 +7949,7 @@ function patchRender() {
         ${ids.length && !fo ? patchCabSel(key) : ''}
         <span class="pchZ ${!ids.length ? 'emp' : bad ? 'bad' : 'ok'}" ${tight ? 'style="color:#c96a13"' : ''} title="${tight ? `⚠ ${zz.toFixed(1)}Ω = בדיוק המינימום של המגבר (${minEff}Ω) — חוקי אבל בלי מרווח: ${ids.length}× ${spkOhm(byId(ids[0])) || 8}Ω במקביל. רמקול נוסף על הערוץ יוריד מתחת למינימום.\n` : ''}עומס: ${ids.length ? zz.toFixed(1) : '—'}Ω · 🎚 הספק המגבר בעומס זה: ${w || '—'}W לערוץ · 🔊 צריכת הרמקולים יחד: ${sw}W RMS${dMs != null ? ` · ⏱ דיליי מומלץ לערוץ: ${dMs.toFixed(1)}ms (יחסית לרמקול הקרוב לעמדת ההשמעה)${dSpread > 5 ? ' · ⚠ פער ' + dSpread.toFixed(1) + 'ms בין רמקולי הערוץ — ערוץ אחד = דיליי אחד, שקול לפצל' : ''}` : ''}">${zTxt}</span></div>`);
     }
-    return `<div class="pchAmp"><div class="pchAmpHd" title="${esc(a.u.name)}">🎚 ${esc(modelOf(a.u.name))}
+    return `<div class="pchAmp"><div class="pchAmpHd" title="${esc(unitFullName(a.u))}">🎚 ${esc(unitLbl(a.u))}${unitTruncHTML(a.rk, a.u)}
         <small>
           <input type="number" min="1" max="16" value="${a.chTotal}" title="מספר ערוצי המגבר — ניתן לתיקון, נשמר לדגם" style="width:34px;font-size:11px;padding:1px 3px;border:1px solid #ddd;border-radius:5px;text-align:center" onchange="patchAmpSet(${ai},'ch',this.value)"> ערוצים ·
           מינ׳ <input type="number" min="1" max="16" step="0.1" value="${a.minOhm}" title="אום מינימלי לערוץ (סטריאו) — ניתן לתיקון, נשמר לדגם" style="width:38px;font-size:11px;padding:1px 3px;border:1px solid #ddd;border-radius:5px;text-align:center" onchange="patchAmpSet(${ai},'mo',this.value)">Ω ·
@@ -7932,7 +7989,7 @@ function patchRender() {
         if (netAmps.length > 1 || sw) { const inGrp = netAmps.filter(u => u.netGrp).length;
           rows.push(`<div style="font-size:10.5px;padding:2px 8px 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#f3f0fb;border-radius:0 0 8px 8px"><label style="display:flex;gap:4px;align-items:center;font-weight:700;color:#4b3fb8;cursor:pointer"><input type="checkbox" style="width:auto;margin:0" ${t.u.netGrp ? 'checked' : ''} onchange="patchNetToggle(${ii},this.checked)"> בקבוצת הרשת (${esc(k0)})</label><span style="color:#6b6480">${inGrp ? inGrp + ' מתוך ' + netAmps.length + ' מגברים בקבוצה' + (sw ? ' · דרך ' + esc(shortModel(sw.name)) : ' · בשרשור') : netAmps.length + ' מגברים בארון עם ' + esc(k0) + ' — סמן אילו מקבלים את הסטרים'}</span><button onclick="patchNetShare(${ii})" style="padding:1px 8px;font-size:10.5px">🔗 כולם</button>${inGrp ? `<button onclick="patchNetUnshare(${ii})" style="padding:1px 8px;font-size:10.5px">✕ בטל הכול</button>` : ''}</div>`); } }
       if (kd.aes3.length) rows.push(digRow('i' + ii + '|aes', '🔗 AES3', 'כניסה דיגיטלית AES3 — XLR דיגיטלי 110Ω מהמקור')); }
-    return `<div class="pchAmp"><div class="pchAmpHd" title="${esc(t.u.name)}">🎛 ${esc(modelOf(t.u.name))}${t.u.netGrp ? ' <span style="font-size:10px;background:#4b3fb8;color:#fff;border-radius:6px;padding:0 6px;vertical-align:middle">🌐 ברשת</span>' : ''}
+    return `<div class="pchAmp"><div class="pchAmpHd" title="${esc(unitFullName(t.u))}">🎛 ${esc(unitLbl(t.u))}${unitTruncHTML(t.rk, t.u)}${t.u.netGrp ? ' <span style="font-size:10px;background:#4b3fb8;color:#fff;border-radius:6px;padding:0 6px;vertical-align:middle">🌐 ברשת</span>' : ''}
       <small><input type="number" min="0" max="32" value="${t.inTotal}" title="מספר הכניסות של היחידה — נשמר לדגם · 0 = למוצר אין כניסות והוא לא יוצע כאן" style="width:34px;font-size:11px;padding:1px 3px;border:1px solid #ddd;border-radius:5px;text-align:center" onchange="patchInSet(${ii},this.value)"> כניסות · ${esc(t.rk.name.slice(0, 14))}</small></div>${rows.join('')}</div>`;
   }).join('');
   const insBlock = (PATCH.ins || []).length ? `
@@ -8702,7 +8759,7 @@ function patchSigBlockHTML() {
               return '<div style="position:relative;display:flex;gap:8px;align-items:center;padding:4px 10px;border-top:1px solid #f0ede8;font-size:12px' + (parOn ? ';background:#f6f4fd' : '') + '">' + parBtn + '<b style="width:40px;color:#c9502e">' + esc(c.pIn || '') + '</b><span style="flex:1;min-width:0;font-size:11.5px;line-height:1.5" title="' + SIG_CLS[patchSigClass(rk, amp, ch)].replace(/^\S+\s*/, '') + '">' + SIG_CLS[patchSigClass(rk, amp, ch)].split(' ')[0] + ' ' + patchSigDestHTML(rk, amp, ch) + (ch % 2 && ampMode(amp, ch) === 'par' && patchSigDest(rk, amp, ch + 1).length ? ' <span style="color:#8a8377">+ OUT ' + (ch + 1) + ':</span> ' + patchSigDestHTML(rk, amp, ch + 1) : '') + '</span><span style="color:#888">⟵</span><select onchange="patchSigSet(\'' + c.id + '\',this.value)" style="flex:0 1 230px;min-width:150px;font-size:12px;padding:3px 6px;' + (!c.pOut ? 'border-color:#e9b4b4;background:#fdf7f7' : '') + '">' +
               '<option value="">— בלי יציאה —</option>' + outs.map(o => '<option value="P|' + esc(o) + '"' + (isProc && c.pOut === o ? ' selected' : '') + '>' + esc(shortModel(proc.name)) + ' · ' + esc(o) + '</option>').join('') + (isProc && c.pOut && !outs.includes(c.pOut) ? '<option selected value="P|' + esc(c.pOut) + '">' + esc(c.pOut) + ' (לא בגב שבספרייה)</option>' : '') + lnkOpts(c, ch) + '</select></div>'; }).join('')
             : '<div style="padding:7px 10px;font-size:11.5px;color:#8a8377">אין עדיין פאצ׳ים — ייווצרו ב"חבר" לערוצים שמזינים רמקולים</div>');
-        return '<div style="border:1px solid #e3ded3;border-radius:10px;margin-bottom:8px;overflow:hidden;background:#fff"><div style="display:flex;gap:8px;align-items:center;padding:6px 10px;background:#f7f5f0"><b style="flex:1;font-size:12.5px">🎚 ' + esc(shortModel(amp.name) || amp.name.slice(0, 28)) + ' <span style="font-weight:400;color:#8a8377">· U' + (amp.pos + 1) + ' · ' + esc(rk.name.slice(0, 22)) + '</span></b>' +
+        return '<div style="border:1px solid #e3ded3;border-radius:10px;margin-bottom:8px;overflow:hidden;background:#fff"><div style="display:flex;gap:8px;align-items:center;padding:6px 10px;background:#f7f5f0"><b style="flex:1;font-size:12.5px" title="' + esc(unitFullName(amp)) + '">🎚 ' + esc(unitLbl(amp)) + unitTruncHTML(rk, amp) + ' <span style="font-weight:400;color:#8a8377">· U' + (amp.pos + 1) + ' · ' + esc(rk.name.slice(0, 22)) + '</span></b>' +
           '<select onchange="patchSigMode(\'' + rk.id + '\',\'' + amp.id + '\',this.value)" style="font-size:11.5px;padding:2px 6px" title="איך הסיגנל מגיע למגבר"><option value="xlr"' + (net ? '' : ' selected') + '>XLR אנלוגי</option><option value="dante"' + (net === 'dante' ? ' selected' : '') + '>🌐 Dante' + (ok ? '' : ' ⚠') + '</option><option value="aes67"' + (net === 'aes67' ? ' selected' : '') + '>🌐 AES67 (מתג רשת + Cat6)' + (okA ? '' : ' ⚠') + '</option></select></div>' + modeBar + rows + idle + '</div>';
       }).join('');
     }).join('');
@@ -9045,7 +9102,7 @@ async function patchApply() {
     const outIdx = {};   /* לכל פרוססור: כמה יציאות כבר נוצלו */
     PATCH.amps.forEach((a, ai) => {
       const chs = [...new Set((used[ai] || []).map(ch => ampInCh(a.u, ch)))].sort((x, y) => x - y); if (!chs.length) return;   /* Parallel / Bridge: שני הערוצים מוזנים מהכניסה האי-זוגית */
-      const proc = rackProcUnit(a.rk); if (!proc) return;
+      const proc = rackProcUnit(a.rk); if (!proc || proc === a.u) return;   /* מגבר שהוא בעצמו הפרוססור (XTA DPA) לא מזין את עצמו דרך ה-AUX שלו */
       if (a.u.sigNet) return;   /* המגבר מקבל סיגנל ב-Dante — בלי פאצ׳ים אנלוגיים */
       /* יציאות הפרוססור לפי הגב שלו (מהספרייה) — לא מניחים OUT 1..N */
       const outs = procOuts(proc);
@@ -15966,6 +16023,40 @@ function dbRowImg(name, meta) {
   const r = rearImage(name); if (r && (r.furl || r.url)) return { u: r.furl || r.url, src: r.furl ? 'צילום חזית — ' + (r.model || '') : 'צילום גב — ' + (r.model || ''), wide: true };
   return null;
 }
+/* ===== תמונת המוצר בשורת ההצעה (אורי, 7.12.2026: "חסרה לי תמונת המוצר — הייתי רוצה שתהיה במקום הנעץ, ובלחיצה עליה נוכל להפעיל את
+   הנעיצה, ושיהיה לה i קטן אם נרצה להגדיל ולראות את התמונה והפרטים של המוצר") =====
+   התמונה היא הכפתור: בפריט שאפשר להציב — לחיצה מדליקה / מכבה נעיצה (מסגרת כתומה ונעץ קטן בפינה כשהמצב פעיל); בפריט אחר — פותחת את הפרטים.
+   ה-i שבפינה פותח תמיד את itemInfoDlg: תמונה גדולה, מק"ט, מחיר, מלאי והנתונים הטכניים שיש בטבלאות */
+function rowImgHTML(it, canPin, pinOn) {
+  const u = erpImg(it.key) || modelImg(it.name) || ((dbRowImg(it.name) || {}).u) || '', S = 36;
+  const pic = u ? '<img src="' + esc(u) + '" loading="lazy" style="width:' + (S - 4) + 'px;height:' + (S - 4) + 'px;object-fit:contain;display:block" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{textContent:\'📦\',style:\'font-size:17px\'}))">' : '<span style="font-size:17px">' + (isSpeakerItem(it.name) ? '🔊' : '📦') + '</span>';
+  return '<span style="position:relative;display:inline-block;vertical-align:middle;margin:1px 3px">'
+    + '<button onclick="' + (canPin ? "togglePin('" + it.iid + "')" : "itemInfoDlg('" + it.iid + "')") + '" title="' + (canPin ? (pinOn ? 'מצב נעיצה פעיל — לחיצה מסיימת (גם Esc)' : 'לחץ להפעלת נעיצה — ואז לחץ על התכנית כדי להציב') : 'פרטי המוצר') + '" style="width:' + S + 'px;height:' + S + 'px;padding:0;border-radius:8px;background:#fff;display:grid;place-items:center;cursor:pointer;border:2px solid ' + (pinOn ? '#ff5a1f' : '#d8d2c6') + (pinOn ? ';box-shadow:0 0 0 3px rgba(255,90,31,.3)' : '') + '">' + pic + '</button>'
+    + (canPin ? '<span style="position:absolute;right:-5px;bottom:-5px;font-size:10px;pointer-events:none;' + (pinOn ? '' : 'opacity:.75') + '">📌</span>' : '')
+    + '<span onclick="event.stopPropagation();itemInfoDlg(\'' + it.iid + '\')" title="הגדל את התמונה וראה את פרטי המוצר" style="position:absolute;left:-6px;top:-6px;width:15px;height:15px;border-radius:50%;background:#1f6feb;color:#fff;font:italic 700 10px/15px Georgia,serif;text-align:center;cursor:pointer;box-shadow:0 0 0 1.5px #fff">i</span></span>';
+}
+function itemInfoDlg(iid) {
+  const it = impItems.find(x => x.iid === iid); if (!it) return;
+  const u = erpImg(it.key) || modelImg(it.name) || ((dbRowImg(it.name) || {}).u) || '';
+  const inf = it.key ? erpInfo(it.key) : null, key = rearKey(it.name);
+  const sd = isSpeakerItem(it.name) ? spkData(it.name) : null;
+  const ad = !sd ? ((store.ampLib || {})[key] || (typeof AMP_DATA !== 'undefined' ? AMP_DATA.find(x => x.re && x.re.test(it.name)) : null)) : null;
+  const row = (k, v) => v == null || v === '' ? '' : '<tr><td style="padding:3px 8px;color:#666;white-space:nowrap">' + k + '</td><td style="padding:3px 8px;font-weight:600">' + esc(String(v)) + '</td></tr>';
+  let tech = '';
+  if (sd) tech = row('פיזור', sd.h ? sd.h + '°' + (sd.v ? ' × ' + sd.v + '°' : '') : null) + row('הספק (RMS)', sd.w ? sd.w + ' W' : null) + row('עכבה', sd.o ? sd.o + ' Ω' : null) + row('רגישות', sd.sens ? sd.sens + ' dB' : null) + row('SPL מקסימלי', sd.max ? sd.max + ' dB' : null) + row('תחום תדרים', sd.f) + row('אלמנטים', sd.drv) + row('מחברים', sd.conn) + row('מידות', sd.dims) + row('משקל', sd.kg);
+  else if (ad) tech = row('ערוצים', ad.ch) + row('הספק לערוץ', ad.pw ? Object.keys(ad.pw).map(Number).sort((a, b) => b - a).map(o => ad.pw[o] + 'W@' + o + 'Ω').join(' · ') : null) + row('עומס מינימלי', ad.mo ? ad.mo + ' Ω' : null) + row('כניסות × יציאות', ad.io) + row('תיאור', ad.w);
+  const link = (sd && (sd.url || sd.pdf)) || (ad && (ad.url || ad.pdf)) ? '<div style="margin-top:8px;font-size:12px">' + [[(sd || ad).url, '🌐 דף המוצר'], [(sd || ad).pdf, '📄 דף נתונים']].filter(x => x[0]).map(x => '<a href="' + esc(x[0]) + '" target="_blank" rel="noopener" style="margin-inline-end:12px">' + x[1] + '</a>').join('') + '</div>' : '';
+  const ov = uiModal('<div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px"><b style="flex:1;font-size:14.5px;line-height:1.4">' + esc(it.name) + '</b><button data-x>✕</button></div>'
+    + '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">'
+    + '<div style="flex:1 1 220px;min-width:200px;background:#fff;border:1px solid #e3ded3;border-radius:10px;display:grid;place-items:center;min-height:200px;padding:8px">' + (u ? '<img src="' + esc(u) + '" style="max-width:100%;max-height:340px;object-fit:contain" onerror="this.outerHTML=\'<span class=muted>אין תמונה</span>\'">' : '<span class="muted">אין תמונה למוצר הזה</span>') + '</div>'
+    + '<div style="flex:1 1 240px;min-width:220px"><table style="width:100%;font-size:12.5px;border-collapse:collapse">'
+    + row('מק"ט', it.key) + row('מחיר', it.price != null && it.price !== '' ? '₪' + (+it.price).toLocaleString() : null) + row('כמות בהצעה', it.qty) + row('מלאי', inf && !inf.svc ? inf.qty : null) + row('מקור', it.src)
+    + (tech ? '<tr><td colspan="2" style="padding:9px 8px 3px;font-weight:800">נתונים טכניים</td></tr>' + tech : '<tr><td colspan="2" style="padding:9px 8px 3px;color:#8a8377">אין נתונים טכניים בטבלאות למוצר הזה</td></tr>')
+    + '</table>' + link + '</div></div>');
+  ov.firstElementChild.style.maxWidth = '720px'; ov.firstElementChild.style.width = '94%';
+  ov.querySelector('[data-x]').onclick = () => ov.remove(); ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+}
+window.itemInfoDlg = itemInfoDlg;
 function imgCell(key, size, name) {
   const u = erpImg(key) || modelImg(name);
   return u ? `<img src="${esc(u)}" loading="lazy" style="width:${size}px;height:${size}px;object-fit:contain;border-radius:5px;background:#fff;flex:none" onerror="this.remove()">`
@@ -16068,7 +16159,7 @@ function genItemDialog() {
 window.genItemDialog = genItemDialog;
 /* חיפוש מאוחד: קיטים + פריטי ERP — הוספה ונעיצה בקליק */
 /* סיווג תוצאת חיפוש: קודם המוצר עצמו (רמקול/מגבר/ציוד), אחר כך מתקנים ואביזרים, כבלים, ובסוף חלקי חילוף */
-const SRCH_CATS = [['spk', '🔊 רמקולים'], ['amp', '🎚 מגברים'], ['gear', '🎛 ציוד'], ['mount', '🔩 מתקנים ואביזרים'], ['cable', '🧵 כבלים'], ['spare', '🛠 חלקי חילוף']];
+const SRCH_CATS = [['spk', '🔊 רמקולים'], ['amp', '🎚 מגברים'], ['gear', '🎛 ציוד'], ['mount', '🔩 מתקנים ואביזרים'], ['cable', '🧵 כבלים ומחברים'], ['spare', '🛠 חלקי חילוף']];
 function srchCat(name) {
   const n = String(name || '');
   if (/ת\.ח|חלקי?\s?חילוף|recone|diaphragm|דיאפרגמ|\bgrill\b|גריל|אלמנט ל|driver for|לתיקון|פגום/i.test(n)) return 'spare';
@@ -16777,7 +16868,7 @@ function renderImp() {
         (zs.length > 1 ? `<div style="font-size:9px">${zs.map(([z, n]) => esc(z) + (n > 1 ? ' ×' + n : '')).join('<br>')}</div>` : '');
     const cnt = ov ? ov.cnt : null;
     return `<tr style="${replOn ? 'background:#e8f0ff' : pinOn || wireOn || connOn ? 'background:#fff3e8' : it.added ? 'background:#f2faf4' : ''}">
-        <td style="white-space:nowrap">${acc ? `<span title="אביזר — משויך למוצר, לא מוצב בתכנית" style="font-size:13px">🔩</span>` : ''}${canDrag ? `<span data-dragi="${i}" title="גרור אל התכנית" style="cursor:grab;user-select:none;font-size:14px;color:#c96f4a">⠿</span>` : ''}${canPin ? `<button onclick="togglePin('${it.iid}')" title="מצב נעיצה — לחץ על התכנית שוב ושוב" style="padding:0 5px;font-size:12px;${pinOn ? 'background:#ff8a50' : 'background:transparent'}">📌</button>` : ''}${canWire ? `<button onclick="wireFromItem('${it.iid}')" title="פרוס כבל זה — לחץ על שני מוצרים בתכנית (Esc לסיום)" style="padding:0 5px;font-size:12px;${wireOn ? 'background:#ff8a50' : 'background:transparent'}">🔌</button>` : ''}${canConn ? `<button onclick="connPinFromItem('${it.iid}')" title="נקור מחבר על קצה כבל — לחץ ליד קצה של כבל בתכנית" style="padding:0 5px;font-size:12px;${connOn ? 'background:#ff8a50' : 'background:transparent'}">📌</button>` : ''}</td>
+        <td style="white-space:nowrap">${acc ? `<span title="אביזר — משויך למוצר, לא מוצב בתכנית" style="font-size:13px">🔩</span>` : ''}${canDrag ? `<span data-dragi="${i}" title="גרור אל התכנית" style="cursor:grab;user-select:none;font-size:14px;color:#c96f4a">⠿</span>` : ''}${rowImgHTML(it, canPin, pinOn)}${canWire ? `<button onclick="wireFromItem('${it.iid}')" title="פרוס כבל זה — לחץ על שני מוצרים בתכנית (Esc לסיום)" style="padding:0 5px;font-size:12px;${wireOn ? 'background:#ff8a50' : 'background:transparent'}">🔌</button>` : ''}${canConn ? `<button onclick="connPinFromItem('${it.iid}')" title="נקור מחבר על קצה כבל — לחץ ליד קצה של כבל בתכנית" style="padding:0 5px;font-size:12px;${connOn ? 'background:#ff8a50' : 'background:transparent'}">📌</button>` : ''}</td>
         <td>${it.added ? '✓' : `<input type="checkbox" ${it.on ? 'checked' : ''} onchange="impItems[${i}].on=this.checked">`}</td>
         <td><input style="width:42px" type="number" min="0" value="${it.qty}" title="כמות — ניתנת לעריכה בכל שלב עד אישור הלקוח" onchange="setItemQty(${i},this.value)">${(() => {
           const inf = it.key ? erpInfo(it.key) : null;
@@ -18094,7 +18185,7 @@ function buildZoneFromItems(zid) {
           rk.ru = std;
         }
         if (isServiceItem(it.name)) continue;
-        rk.units.push({ id: uid('u'), name: it.name.slice(0, 40), u: uH, cat: /פרוססור|processor|מטריצ|matrix|DSP/i.test(it.name) ? 'audio' : 'amp', pos });
+        rk.units.push({ id: uid('u'), name: it.name, u: uH, cat: /מגבר|amplif/i.test(it.name) ? 'amp' : /פרוססור|processor|מטריצ|matrix|DSP/i.test(it.name) ? 'audio' : 'amp', pos, srcIid: it.iid });
         rackArrange(rk);
         nRack++;
       }
@@ -18375,7 +18466,7 @@ function placeZoneRackItems(z) {
       const pos = (rk.units || []).reduce((m, x) => Math.max(m, x.pos + x.u), 0);
       if (pos + uH > rk.ru) rk.ru = pos + uH;
       if (isServiceItem(it.name)) continue;
-      rk.units.push({ id: uid('u'), name: it.name.slice(0, 40), u: uH, cat: /פרוססור|processor|מטריצ|matrix|DSP/i.test(it.name) ? 'audio' : 'amp', pos });
+      rk.units.push({ id: uid('u'), name: it.name, u: uH, cat: /מגבר|amplif/i.test(it.name) ? 'amp' : /פרוססור|processor|מטריצ|matrix|DSP/i.test(it.name) ? 'audio' : 'amp', pos, srcIid: it.iid });
         rackArrange(rk);
       n2++;
     }
