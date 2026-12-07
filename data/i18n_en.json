@@ -7751,4 +7751,8 @@
 "מוחק; Esc או":"Deletes; Esc or",
 "יוצאים":"Exit",
 "המדידה זמנית ולא נשמרת בפרויקט":"The measurement is temporary and isn't saved in the project",
-"מדידת מרחקים":"Measure distances"}
+"מדידת מרחקים":"Measure distances",
+"עמודה בצד שנשארת מול העיניים בזמן גלילה בין המגברים":"Side column that stays in view while scrolling between amplifiers",
+"גוררים ממנה לכל ערוץ בלי לגלול לסוף החלון":"Drag from it to any channel without scrolling to the end of the window",
+"גרור לכאן רמקול כדי לנתק אותו מערוץ":"Drag a speaker here to disconnect it from a channel",
+"גרור רמקול לערוץ, או לחץ עליו ואז על הערוץ":"Drag a speaker to a channel, or click it and then the channel"}

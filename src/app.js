@@ -7075,7 +7075,7 @@ function patchCss() {
   st.textContent = `
     /* חלון צף ולא-חוסם — התכנית נשארת גלויה ולחיצה, והחלון נגרר לאן שנוח */
     #patchOv{position:fixed;inset:0;z-index:130;pointer-events:none}
-    #patchBox{position:absolute;background:#fff;border-radius:14px;width:min(680px,94vw);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 16px 50px rgba(0,0,0,.4);overflow:hidden;pointer-events:auto;border:1px solid #d8d2c6}
+    #patchBox{position:absolute;background:#fff;border-radius:14px;width:min(860px,94vw);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 16px 50px rgba(0,0,0,.4);overflow:hidden;pointer-events:auto;border:1px solid #d8d2c6}
     #patchBox .ph{background:linear-gradient(135deg,#1a1e28,#2d3444);color:#fff;padding:11px 14px;display:flex;align-items:center;gap:8px;cursor:grab;user-select:none;touch-action:none}
     #patchBox .ph:active{cursor:grabbing}
     .node.pchHi{outline:4px solid #ff8a50;outline-offset:3px;border-radius:12px;z-index:88 !important;filter:drop-shadow(0 0 8px rgba(255,138,80,.9))}
@@ -7099,6 +7099,12 @@ function patchCss() {
     .pchip.src.sel{background:#6c5ce7;color:#fff;border-color:#6c5ce7}
     .pchPool{background:#fff;border:2px dashed #d9d2c4;border-radius:11px;padding:8px 10px;min-height:44px}
     .pchPool.drop{background:#eef7f1;border-color:#0f6e56}
+    /* רמקולים ללא ערוץ — עמודה בצד שנשארת מול העיניים בזמן גלילה בין המגברים (גוררים ממנה לכל ערוץ בלי לגלול לסוף החלון) */
+    .pchSplit{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+    .pchMain{flex:1 1 430px;min-width:0}
+    .pchSide{flex:1 1 170px;max-width:230px;position:sticky;top:0;align-self:flex-start;max-height:calc(100vh - 260px);overflow-y:auto;background:#fbf9f5;border:1px solid #e9e4d8;border-radius:11px;padding:8px}
+    .pchSide .pchPool{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-height:70px}
+    .pchSide .pchPool .pchip{margin:0}
     #patchBox .pf{padding:9px 14px;border-top:1px solid #eee;display:flex;gap:7px;background:#fff}
     #patchBox .pf button{flex:1;padding:9px;border-radius:9px;border:1px solid #ddd;background:#fff;cursor:pointer;font-size:13px}
     #patchBox .pf button.go{background:#0f6e56;color:#fff;border:none;font-weight:700}`;
@@ -7890,13 +7896,17 @@ function patchRender() {
     ${patchSoundCardHTML()}
     <div style="height:1px;background:#e3ded3;margin:12px 0"></div>` :
     ((PATCH.srcPool || []).length ? `<div style="font-size:11.5px;color:#c96a13;background:#fdf3e6;border-radius:9px;padding:7px 9px;margin-bottom:9px">🎧 יש ${PATCH.srcPool.length} מקורות נגינה בתכנית, אבל אין בארון פרוססור/מיקסר לחבר אליו — <button onclick="patchProcPicker()" style="padding:2px 10px;font-weight:700;background:#eef7f1;color:#0f6e56">➕ הוסף פרוססור</button> להצעה ולארון.</div>` : '');
-  const spkBlock = amps + patchBundleDiagrams() + `
-    <div style="font-size:12px;font-weight:700;margin:10px 0 5px">${PATCH.pool.length ? '⚠ ' : '✓ '}רמקולים ללא ערוץ (${PATCH.pool.length})</div>
-    <div class="pchPool ${PATCH.pool.length ? '' : 'ok'}" data-slot="pool">${PATCH.pool.map(id2 => patchChip(id2)).join('') || '<small style="color:#0f6e56;font-size:11.5px">כל הרמקולים מנותבים ✓</small>'}</div>
-    ${PATCH.pool.length ? `<div style="display:flex;gap:6px;margin-top:6px">
-      ${PATCH.amps.length ? `<button onclick="patchAddAmp()" style="flex:1;background:#0f6e56;color:#fff;border:none;border-radius:9px;padding:7px;font-weight:700;cursor:pointer;font-size:12px">⚡ עוד ${esc(shortModel(PATCH.amps[PATCH.amps.length - 1].u.name).slice(0, 16))} — הוסף להצעה</button>` : ''}
-      <button onclick="patchAmpPicker()" style="flex:1;background:#534ab7;color:#fff;border:none;border-radius:9px;padding:7px;font-weight:700;cursor:pointer;font-size:12px">🎚 בחר מגבר מהקטלוג</button>
-    </div>` : ''}
+  /* אורי (7.12.2026): "אני רוצה שהאזור של רמקולים ללא ערוץ יהיה בצד" — עמודה דביקה לצד המגברים, במקום בתחתית הרשימה */
+  const spkBlock = `<div class="pchSplit"><div class="pchMain">${amps}${patchBundleDiagrams()}</div>
+    <div class="pchSide">
+      <div style="font-size:12px;font-weight:700;margin:0 0 6px;color:${PATCH.pool.length ? '#b3320b' : '#0f6e56'}">${PATCH.pool.length ? '⚠ ' : '✓ '}רמקולים ללא ערוץ (${PATCH.pool.length})</div>
+      <div class="pchPool ${PATCH.pool.length ? '' : 'ok'}" data-slot="pool">${PATCH.pool.map(id2 => patchChip(id2)).join('') || '<small style="color:#0f6e56;font-size:11.5px">כל הרמקולים מנותבים ✓<br><span style="color:#8a8377">גרור לכאן רמקול כדי לנתק אותו מערוץ</span></small>'}</div>
+      ${PATCH.pool.length ? `<div style="display:flex;flex-direction:column;gap:5px;margin-top:7px">
+        <small style="color:#8a8377;font-size:10.5px;line-height:1.4">גרור רמקול לערוץ, או לחץ עליו ואז על הערוץ</small>
+        ${PATCH.amps.length ? `<button onclick="patchAddAmp()" style="background:#0f6e56;color:#fff;border:none;border-radius:9px;padding:7px;font-weight:700;cursor:pointer;font-size:12px">⚡ עוד ${esc(shortModel(PATCH.amps[PATCH.amps.length - 1].u.name).slice(0, 16))} — הוסף להצעה</button>` : ''}
+        <button onclick="patchAmpPicker()" style="background:#534ab7;color:#fff;border:none;border-radius:9px;padding:7px;font-weight:700;cursor:pointer;font-size:12px">🎚 בחר מגבר מהקטלוג</button>
+      </div>` : ''}
+    </div></div>
     ${estCables ? patchOfferPreview() : ''}
     ${totSpkW ? `<div style="font-size:11px;color:#8a8377;margin-top:4px;background:#f7f5f0;border-radius:8px;padding:6px 8px">⚡ סיכום הספקים: 🎚 מגברים ${totAmpW ? totAmpW.toLocaleString() + 'W' : '—'} זמינים בערוצים המאוישים · 🔊 רמקולים צורכים ${totSpkW.toLocaleString()}W RMS<br>
       <span style="font-size:10.5px">יחס הספק לערוץ: <b style="color:#c1121f">אדום</b> = מתחת ל-×1.5 (כלל הבית: המגבר חזק ב-50% לפחות מהרמקולים) · <b style="color:#0f8a5f">ירוק</b> = ×1.5–×2 · <b style="color:#b7900f">זהב</b> = מעל ×2 — חזק מהנדרש (מיותר בציוד אירופאי)</span></div>` : ''}
