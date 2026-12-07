@@ -16028,12 +16028,12 @@ function dbRowImg(name, meta) {
    התמונה היא הכפתור: בפריט שאפשר להציב — לחיצה מדליקה / מכבה נעיצה (מסגרת כתומה ונעץ קטן בפינה כשהמצב פעיל); בפריט אחר — פותחת את הפרטים.
    ה-i שבפינה פותח תמיד את itemInfoDlg: תמונה גדולה, מק"ט, מחיר, מלאי והנתונים הטכניים שיש בטבלאות */
 function rowImgHTML(it, canPin, pinOn) {
-  const u = erpImg(it.key) || modelImg(it.name) || ((dbRowImg(it.name) || {}).u) || '', S = 36;
-  const pic = u ? '<img src="' + esc(u) + '" loading="lazy" style="width:' + (S - 4) + 'px;height:' + (S - 4) + 'px;object-fit:contain;display:block" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{textContent:\'📦\',style:\'font-size:17px\'}))">' : '<span style="font-size:17px">' + (isSpeakerItem(it.name) ? '🔊' : '📦') + '</span>';
+  const u = erpImg(it.key) || modelImg(it.name) || ((dbRowImg(it.name) || {}).u) || '', S = 60;   /* ממלא את התא (אורי: "תשתמש בחלק יותר גדול מהריבוע — יש המון מקום ריק") */
+  const pic = u ? '<img src="' + esc(u) + '" loading="lazy" style="width:' + (S - 4) + 'px;height:' + (S - 4) + 'px;object-fit:contain;display:block" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{textContent:\'📦\',style:\'font-size:28px\'}))">' : '<span style="font-size:28px">' + (isSpeakerItem(it.name) ? '🔊' : '📦') + '</span>';
   return '<span style="position:relative;display:inline-block;vertical-align:middle;margin:1px 3px">'
     + '<button onclick="' + (canPin ? "togglePin('" + it.iid + "')" : "itemInfoDlg('" + it.iid + "')") + '" title="' + (canPin ? (pinOn ? 'מצב נעיצה פעיל — לחיצה מסיימת (גם Esc)' : 'לחץ להפעלת נעיצה — ואז לחץ על התכנית כדי להציב') : 'פרטי המוצר') + '" style="width:' + S + 'px;height:' + S + 'px;padding:0;border-radius:8px;background:#fff;display:grid;place-items:center;cursor:pointer;border:2px solid ' + (pinOn ? '#ff5a1f' : '#d8d2c6') + (pinOn ? ';box-shadow:0 0 0 3px rgba(255,90,31,.3)' : '') + '">' + pic + '</button>'
-    + (canPin ? '<span style="position:absolute;right:-5px;bottom:-5px;font-size:10px;pointer-events:none;' + (pinOn ? '' : 'opacity:.75') + '">📌</span>' : '')
-    + '<span onclick="event.stopPropagation();itemInfoDlg(\'' + it.iid + '\')" title="הגדל את התמונה וראה את פרטי המוצר" style="position:absolute;left:-6px;top:-6px;width:15px;height:15px;border-radius:50%;background:#1f6feb;color:#fff;font:italic 700 10px/15px Georgia,serif;text-align:center;cursor:pointer;box-shadow:0 0 0 1.5px #fff">i</span></span>';
+    + (canPin ? '<span style="position:absolute;right:-6px;bottom:-6px;font-size:13px;pointer-events:none;' + (pinOn ? '' : 'opacity:.75') + '">📌</span>' : '')
+    + '<span onclick="event.stopPropagation();itemInfoDlg(\'' + it.iid + '\')" title="הגדל את התמונה וראה את פרטי המוצר" style="position:absolute;left:-7px;top:-7px;width:18px;height:18px;border-radius:50%;background:#1f6feb;color:#fff;font:italic 700 12px/18px Georgia,serif;text-align:center;cursor:pointer;box-shadow:0 0 0 1.5px #fff">i</span></span>';
 }
 function itemInfoDlg(iid) {
   const it = impItems.find(x => x.iid === iid); if (!it) return;
