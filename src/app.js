@@ -3314,7 +3314,8 @@ function viewMenuHTML() {
     </div>
     <label style="display:flex;gap:6px;align-items:center;color:#fff;font-size:12px;padding:4px 6px;margin-bottom:4px;cursor:pointer;border-radius:5px;background:rgba(255,255,255,.06)" title="מפת ה-SPL, קונוסי הכיסוי וההחזרות מהקירות">
       <input type="checkbox" style="width:auto" ${P.showCoverage ? 'checked' : ''} onchange="P.showCoverage=this.checked;render();save()"><span style="flex:1">🔊 פיזור אקוסטי (מפת SPL וקונוסי כיסוי)</span></label>
-    ${P.showCoverage ? `<div onclick="event.stopPropagation()" style="display:flex;gap:8px;align-items:center;color:#fff;font-size:11px;padding:2px 10px 6px 6px;margin:-4px 0 4px" title="שקיפות מפת ה-SPL — כדי לראות את התכנית מתחת"><span style="white-space:nowrap">שקיפות הפיזור</span><input type="range" min="10" max="100" value="${Math.round((P.covAlpha ?? 1) * 100)}" style="flex:1;margin:0" oninput="P.covAlpha=+this.value/100;const c=document.getElementById('coverage');if(c)c.style.opacity=P.covAlpha;this.nextElementSibling.textContent=this.value+'%'" onchange="save()"><span style="width:34px;text-align:left">${Math.round((P.covAlpha ?? 1) * 100)}%</span></div>` : ''}
+    ${P.showCoverage ? `<div onclick="event.stopPropagation()" style="display:flex;gap:8px;align-items:center;color:#fff;font-size:11px;padding:2px 10px 6px 6px;margin:-4px 0 4px" title="שקיפות מפת ה-SPL — כדי לראות את התכנית מתחת"><span style="white-space:nowrap">שקיפות הפיזור</span><input type="range" min="10" max="100" value="${Math.round((P.covAlpha ?? 1) * 100)}" style="flex:1;margin:0" oninput="P.covAlpha=+this.value/100;const c=document.getElementById('coverage');if(c)c.style.opacity=P.covAlpha;this.nextElementSibling.textContent=this.value+'%'" onchange="save()"><span style="width:34px;text-align:left">${Math.round((P.covAlpha ?? 1) * 100)}%</span></div>
+    <div onclick="event.stopPropagation()" style="display:flex;gap:8px;align-items:center;color:#fff;font-size:11px;padding:2px 10px 6px 6px;margin:-4px 0 4px" title="עד כמה רחוק מצוירת מפת הפיזור מכל רמקול — תצוגה בלבד, החישובים לא משתנים"><span style="white-space:nowrap">מרחק הפיזור</span><input type="range" min="20" max="250" step="5" value="${Math.round((+P.covK || 1) * 100)}" style="flex:1;margin:0" oninput="covKLive('',this.value)" onchange="save()"><span data-covk="all" style="width:34px;text-align:left">${Math.round((+P.covK || 1) * 100)}%</span></div>` : ''}
     <label style="display:flex;gap:6px;align-items:center;color:#fff;font-size:12px;padding:4px 6px;margin-bottom:4px;cursor:pointer;border-radius:5px;background:rgba(255,255,255,.06)" title="בגרירה: יישור לאייקונים אחרים והצמדה לשולחן/ריהוט. כבוי = מיקום חופשי לגמרי. Alt בזמן הגרירה מבטל זמנית">
       <input type="checkbox" style="width:auto" ${P.snapOff ? '' : 'checked'} onchange="P.snapOff=!this.checked;save()"><span style="flex:1">🧲 הצמדה ויישור בגרירה (Alt = מיקום חופשי)</span></label>
     <label style="display:flex;gap:6px;align-items:center;color:#fff;font-size:12px;padding:4px 6px;margin-bottom:4px;cursor:pointer;border-radius:5px;background:rgba(255,255,255,.06)" title="צבע משלו לכל קו, כבלים שרצים יחד מצוירים זה לצד זה ולא זה על זה, תג מספר אחד לכל כבל ונקודה בכל חיבור. כבוי = התצוגה הרגילה (צבע לפי סוג הכבל)">
@@ -10870,7 +10871,10 @@ function renderCovBar(bar) {
       <div style="position:relative;height:${h}px;font-size:9px;width:26px">${ticks.map(db => `<span style="position:absolute;top:${((COV_TOP - db) / (COV_TOP - COV_FLOOR) * h - 5).toFixed(0)}px">${db}</span>`).join('')}</div>
     </div>
     <div style="font-size:9px;color:#666;text-align:center;margin-top:2px">dB</div>
-    <input type="range" min="10" max="100" value="${Math.round((P.covAlpha ?? 1) * 100)}" title="שקיפות מפת הפיזור — כדי לראות את התכנית מתחת" style="width:100%;margin:4px 0 0;padding:0" oninput="P.covAlpha=+this.value/100;const c=document.getElementById('coverage');if(c)c.style.opacity=P.covAlpha" onchange="save()">`;
+    <div style="font-size:9px;color:#666;text-align:center;margin-top:4px">שקיפות</div>
+    <input type="range" min="10" max="100" value="${Math.round((P.covAlpha ?? 1) * 100)}" title="שקיפות מפת הפיזור — כדי לראות את התכנית מתחת" style="width:100%;margin:0;padding:0" oninput="P.covAlpha=+this.value/100;const c=document.getElementById('coverage');if(c)c.style.opacity=P.covAlpha" onchange="save()">
+    <div style="font-size:9px;color:#666;text-align:center;margin-top:3px">מרחק <span data-covk="all">${Math.round((+P.covK || 1) * 100)}%</span></div>
+    <input type="range" min="20" max="250" step="5" value="${Math.round((+P.covK || 1) * 100)}" title="מרחק הפיזור בתצוגה — עד כמה רחוק מצוירת המפה מכל רמקול (תצוגה בלבד; לחיצה כפולה = 100%)" style="width:100%;margin:0;padding:0" oninput="covKLive('',this.value)" onchange="save()" ondblclick="covKReset('')">`;
 }
 const SPL_LEGEND = [115, 110, 105, 100, 95, 90, 85, 80, 75, 70].map(db => [db + '', splColorAbs(db), db === 115 ? 'חזק' : db === 70 ? 'קצה' : '']);
 /* גבולות אזור לחיתוך הכיסוי — קירות סגורים עוצרים את הקול, קירות פתוחים מרחיבים החוצה */
@@ -10899,6 +10903,27 @@ function zoneClipPolys(z) {
 /* הפיזור האופקי בפועל: ברמקול מאונך (מסובב 90°) הזווית האנכית של היצרן היא זו שלרוחב */
 function spkFlat(n) { return !!n && n.orient === 'flat'; }
 function dispEff(n) { const h = n.disp ?? guessDisp(n.name); if (!spkFlat(n)) return h; const v = n.vdisp ?? (typeof guessVdisp === 'function' ? guessVdisp(nodeFullName(n)) : null); return v != null && v > 0 ? v : h; }
+/* מרחק הפיזור בתצוגה — מכפיל תצוגה בלבד: לרמקול n.covK, לכל התכנית P.covK. לא משנה שום חישוב (SPL, כיסוי, כמויות) */
+function covKOf(n) { const k = +((n && n.covK) ?? P.covK ?? 1); return k > 0 ? Math.max(0.2, Math.min(3, k)) : 1; }
+function covKLbl(n) { const k = covKOf(n), m = n && (window.__covR || {})[n.id]; return Math.round(k * 100) + '%' + (m ? ' · עד ' + m.toFixed(1) + ' מ׳' : ''); }
+function covKLive(id, v) {   /* גרירת הסליידר: מצייר רק את מפת הפיזור */
+  const n = id && byId(id), k = Math.max(0.2, Math.min(3, (+v || 100) / 100));
+  if (n) n.covK = k; else P.covK = k;
+  renderCoverage();
+  document.querySelectorAll(n ? '[data-covk="' + id + '"]' : '[data-covk="all"]').forEach(e => { e.textContent = n ? covKLbl(n) : Math.round(k * 100) + '%'; });
+}
+function covKAll(id) {   /* המרחק של הרמקול הזה → לכל הרמקולים בכל התכניות */
+  const n = byId(id); if (!n) return;
+  P.covK = covKOf(n);
+  (P.sheets || [{ nodes: P.nodes }]).forEach(sh => (sh.nodes || []).forEach(o => { delete o.covK; }));
+  save(); render();
+  uiToast('מרחק הפיזור בתצוגה (' + Math.round(P.covK * 100) + '%) הוחל על כל הרמקולים');
+}
+function covKReset(id) {
+  const n = id && byId(id);
+  if (n) delete n.covK; else { delete P.covK; (P.sheets || [{ nodes: P.nodes }]).forEach(sh => (sh.nodes || []).forEach(o => { delete o.covK; })); }
+  save(); render();
+}
 function renderCoverage() {
   const svg = $('#coverage'), bar = $('#covbar');
   if (!svg) return;
@@ -10912,6 +10937,7 @@ function renderCoverage() {
   const mPerPx = P.scale || (1 / 40);
   const pxPerM = 1 / mPerPx;
   let defs = '', shapes = '', labels = '', handles = '';
+  window.__covR = {};
   const level = COV_TOP; /* רמת המקור בתכנון = מקסימום התכלית */
   P.nodes.filter(n => {
     if (n.kind !== 'point' || n.hidden || n.noCov) return false;
@@ -10952,6 +10978,7 @@ function renderCoverage() {
       let mR = Math.min(60, Math.pow(10, (sSpl - COV_FLOOR) / 20));
       if (capM) mR = Math.min(mR, capM); /* תקרה: רדיוס מוגבל גאומטרית */
       if (mR <= 0.6) return 0;
+      mR = Math.max(0.6, Math.min(90, mR * covKOf(n)));   /* מרחק הפיזור בתצוגה — הצבעים נשארים לפי המרחק האמיתי */
       const R = mR * pxPerM;
       let stops = '';
       for (let f = 0; f <= 1.0001; f += 1 / 12) {
@@ -10978,6 +11005,7 @@ function renderCoverage() {
       srcCap = Math.max(1.5, drop * Math.tan(effD / 2 * Math.PI / 180) * 1.6);
     }
     const R = drawSrc(cx, cy, aim, srcSpl, 'cov' + i, covF(n), srcCap);
+    if (R) window.__covR[n.id] = R * mPerPx;
     /* החזרות מסדר ראשון מקירות סגורים — מקור-מראה מוחלש לפי חומר הקיר וספיגת החלל */
     if (zc && P.covRefl !== false) {
       const RLOSS = { 'בטון': 3, 'בלוק': 4, 'זכוכית': 2, 'גבס': 5, 'עץ': 5, 'וילון': 12, 'ספיגה אקוסטית': 15 };
@@ -11306,6 +11334,9 @@ function renderPanel() {
     <div class="fld"><label>SPL מקס @1מ׳ (דריסה ידנית)</label><input type="number" min="90" max="150" value="${n.spl ?? ''}" placeholder="${effSpl(n).toFixed(0)} (מחושב)" onchange="byId('${n.id}').spl=this.value?+this.value:undefined;render();save()"></div>
     <p class="muted" style="font-size:10px;margin:-2px 0 4px">SPL אפקטיבי בשימוש: <b>${effSpl(n).toFixed(0)} dB</b> ${(n.sens ?? guessSens(n.name)) != null && n.pow ? '(רגישות + 10·log₁₀·הספק)' : '(Max SPL)'}</p>
     <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;margin-bottom:4px"><input type="checkbox" style="width:auto" ${!n.noCov ? 'checked' : ''} onchange="byId('${n.id}').noCov=!this.checked;render();save()"> הצג פיזור לרמקול זה</label>
+    ${!n.noCov ? `<div class="fld" style="background:#f3f7ff;border-radius:8px;padding:6px 8px"><label title="עד כמה רחוק מצוירת מפת הפיזור מהרמקול. תצוגה בלבד — ה-SPL והחישובים לא משתנים">↔ מרחק הפיזור בתצוגה · <b data-covk="${n.id}">${covKLbl(n)}</b>${n.covK ? '' : (P.covK && P.covK !== 1 ? ' <span class="muted" style="font-size:10px">(כללי)</span>' : '')}</label>
+      <div style="display:flex;gap:6px;align-items:center"><button style="padding:2px 9px;font-weight:700" title="הקטן" onclick="covKLive('${n.id}',Math.round(covKOf(byId('${n.id}'))*100)-10);save();render()">−</button><input type="range" min="20" max="250" step="5" style="flex:1;margin:0" value="${Math.round(covKOf(n) * 100)}" oninput="covKLive('${n.id}',this.value)" onchange="save();render()"><button style="padding:2px 9px;font-weight:700" title="הגדל" onclick="covKLive('${n.id}',Math.round(covKOf(byId('${n.id}'))*100)+10);save();render()">+</button></div>
+      <div style="display:flex;gap:6px;margin-top:5px"><button style="flex:1;font-size:11px" onclick="covKAll('${n.id}')">החל על כל הרמקולים</button><button style="flex:1;font-size:11px" ${n.covK ? '' : 'disabled'} onclick="covKReset('${n.id}')">↺ איפוס</button></div></div>` : ''}
     ${(() => { const fol = n.att && n.att.cpl && byId(n.att.id) ? n : P.nodes.find(o => !o.hidden && o.att && o.att.cpl && o.att.id === n.id); if (!fol) return '';
       const oth = fol === n ? byId(fol.att.id) : fol, lbl = { side: '↔ צד לצד', line: '↕ ליין אראיי', stack: '▂ Stack', fly: '⇡ על הקיר מעל הסאב' }[fol.att.cpl];
       return '<div class="fld" style="background:#f4f1fb;border-radius:8px;padding:6px 8px"><label>🔗 מצומד — ' + lbl + '</label><div style="font-size:11.5px;margin-bottom:5px">עם: ' + esc(shortModel(oth.name) || oth.name.slice(0, 30)) + '</div><div style="display:flex;gap:6px"><button style="flex:1" onclick="cplAsk(\'' + fol.id + '\',\'' + fol.att.id + '\')">שנה סוג</button><button style="flex:1;background:#fdf0f0;color:#c1121f;font-weight:700" onclick="cplApply(\'' + fol.id + '\',\'' + fol.att.id + '\',\'detach\')">✂ הפרד</button></div></div>'; })()}
