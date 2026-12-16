@@ -2987,6 +2987,7 @@ function render() {
   $('#tabNode').classList.toggle('active', ui.tab === 'node');
   $('#tabCable').classList.toggle('active', ui.tab === 'cable');
   pinHudSync();
+  try { patchPlanSel(); } catch (e) {}
   save();
 }
 
@@ -7118,6 +7119,8 @@ function patchCss() {
     .pchZ.ok{background:#eef7f1;color:#0f6e56}.pchZ.bad{background:#fdeeee;color:#c1121f}.pchZ.emp{background:#f4f2ec;color:#a9a396}
     .pchip{display:inline-flex;align-items:center;gap:4px;background:#2d3444;color:#fff;border-radius:8px;padding:2px 7px;font-size:11px;cursor:grab;user-select:none;border:2px solid transparent}
     .pchip.sel{border-color:#ff8a50;box-shadow:0 0 0 2px rgba(255,138,80,.35)}
+    .pchip.plansel{border-color:#ffd400;box-shadow:0 0 0 3px #ffd400,0 0 14px 4px rgba(255,212,0,.85);animation:pchPlanSel 1s ease-in-out 3}
+    @keyframes pchPlanSel{50%{box-shadow:0 0 0 6px #ffd400,0 0 22px 8px rgba(255,212,0,.95)}}
     .pchip.sub{background:#6a4fc9}.pchip.prem{background:#0f6e56}
     .pchip b{font-size:12px}
     .pchip.src{background:#efecfd;border-color:#c9c0f5;color:#4b3fb8}
@@ -7405,6 +7408,17 @@ function patchClose() {
   if (PATCH) PATCH.solo = null; PATCH = null; patchHiClear();
   const o = document.getElementById('patchOv'); if (o) o.remove();
   if (after) setTimeout(after, 60);
+}
+/* אורי, 17.12.2026: "כשאני בוחר רמקול בתכנית אני רוצה שהוא יסומן גם בטבלת החיווט במידה והיא פתוחה" —
+   נקרא מכל render() ומכל patchRender(): הצ'יפ(ים) של המוקד הנבחר (גם פסי bi/tri-amp: id#band) מקבלים מסגרת צהובה, והטבלה נגללת אליו פעם אחת לכל בחירה */
+function patchPlanSel() {
+  const ov = document.getElementById('patchOv'); if (!ov || !PATCH) { window.__patchPlanSel = null; return; }
+  ov.querySelectorAll('.pchip.plansel').forEach(e => e.classList.remove('plansel'));
+  const id = typeof sel === 'string' && byId(sel) ? sel : null; if (!id) { window.__patchPlanSel = null; return; }
+  const chips = [...ov.querySelectorAll('[data-chip],[data-chipro]')].filter(e => { const c = e.dataset.chip || e.dataset.chipro || ''; return c === id || c.startsWith(id + '#'); });
+  chips.forEach(e => e.classList.add('plansel'));
+  if (chips.length && window.__patchPlanSel !== id && chips[0].scrollIntoView) chips[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+  window.__patchPlanSel = id;
 }
 function patchHi(id, on) { const el = document.getElementById('nd_' + id); if (el) el.classList.toggle('pchHi', on); }
 function patchHiClear() { document.querySelectorAll('.node.pchHi').forEach(e => e.classList.remove('pchHi')); }
@@ -8132,6 +8146,7 @@ function patchRender() {
     el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('drop'); if (el.classList.contains('lock')) { uiToast('הערוץ תפוס — מחווט לרמקולים בתכנית אחרת'); return; } patchMove(e.dataTransfer.getData('text/plain'), el.dataset.slot); });
     el.addEventListener('click', () => { if (PATCH.sel && !el.classList.contains('lock')) patchMove(PATCH.sel, el.dataset.slot); });
   });
+  try { patchPlanSel(); } catch (e) {}   /* הרמקול שנבחר על התכנית נשאר מסומן אחרי ציור מחדש */
 }
 /* בידוד קו: מציג על התכנית רק את הכבלים והרמקולים של הערוץ הזה */
 function patchSolo(key) {
