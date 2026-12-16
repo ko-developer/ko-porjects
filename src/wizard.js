@@ -214,7 +214,7 @@ function wizStepHTML(s) {
     const usages2 = typeof USAGES !== 'undefined' ? USAGES : [];
     const freeRooms = wizSketchRoomsFree();
     /* יש הצעה שמחכה לתשובה (או שהיא מחושבת עכשיו): קודם השאלה "להתחיל מזה?", בלי שאר הטופס מסביב */
-    if (WIZ.ocrBusy || (P.zones || []).some(zz => zz.prop)) return `<h4>סימון אזור סאונד</h4>${wizPropHTML()}`;
+    if (WIZ.ocrBusy || (P.zones || []).some(zz => zz.prop)) return `<h4>סימון אזור סאונד</h4>${wizFixHTML()}${wizPropHTML()}`;
     /* אורי (1.12.2026): "החלק הזה באשף עמוס ולא ברור — תסדר אותו טוב יותר, ושדה התכלית ועוצמת היעד הם חלק מאותו שדה".
        שלושה חלקים ברורים: (1) האזורים שסומנו; (2) כרטיס אחד לאזור הנבחר — שם, תכלית + עוצמה באותה שורה, מקורות;
        (3) הוספת אזור — שני כפתורים, והזיהוי האוטומטי / האימון מקופלים. בלי אזור עדיין — הציור הוא הפעולה הראשית */
@@ -235,7 +235,7 @@ function wizStepHTML(s) {
       ${typeof ztCur === 'function' && (P.hasBg || P.bg) && (P.zones || []).length ? (() => { const ex = ztCur(), dirty = typeof ztDirty === 'function' && ztDirty(); return `<button class="sec" style="${dirty ? 'background:#c9502e;color:#fff;font-weight:800;border-color:#c9502e' : ex ? 'color:#0f6e56' : ''}" onclick="ztSave()" title="החלוקה שעל המסך נשמרת כדוגמה לאימון הזיהוי האוטומטי">${ex ? (dirty ? '🎓 עדכן אימון — החלוקה השתנתה מאז השמירה' : '✓ נשמר לאימון · לחץ לעדכון') : '🎓 שמור חלוקה זו לאימון'}</button>`; })() : ''}
     </div></details>`;
     if (!z) return `
-    <h4>סימון אזור סאונד</h4>
+    <h4>סימון אזור סאונד</h4>${wizFixHTML()}
     <p class="hint" style="margin-bottom:7px">סמן את האזור הראשון על התכנית:</p>
     ${freeRooms.length ? `<button class="big" style="background:#0f6e56" onclick="wizZonesFromSketch()" title="כל חדר סגור בשרטוט שעדיין אין עליו אזור הופך לאזור בגבולות הקירות">⬜ ${freeRooms.length === 1 ? 'החדר המשורטט → אזור בלחיצה אחת' : freeRooms.length + ' חדרים משורטטים → אזורים בלחיצה אחת'}</button>` : ''}
     <input id="wizZName" placeholder="שם האזור (למשל: מסעדה / רחבה)">
@@ -245,7 +245,7 @@ function wizStepHTML(s) {
     ${more}`;
     const customUse = z.usage && !usages2.includes(z.usage);
     return `
-    <h4>סימון אזור סאונד</h4>
+    <h4>סימון אזור סאונד</h4>${wizFixHTML()}
     ${freeRooms.length ? `<button class="big" style="background:#0f6e56" onclick="wizZonesFromSketch()" title="כל חדר סגור בשרטוט שעדיין אין עליו אזור הופך לאזור בגבולות הקירות">⬜ ${freeRooms.length === 1 ? 'החדר המשורטט → אזור בלחיצה אחת' : freeRooms.length + ' חדרים משורטטים → אזורים בלחיצה אחת'}</button>` : ''}
     ${(P.zones || []).map(zz => `<button class="sec ${zz.id === (WIZ.zid || (P.zones[0] || {}).id) ? 'done' : ''}" style="border-inline-start:6px solid ${zColor(zz)}" onclick="WIZ.zid='${zz.id}';selZone='${zz.id}';render();wizRender()">🗺 ${esc(zz.name)} · ${zoneAreaM(zz).toFixed(0)} מ"ר${zz.usage ? ' · ' + esc(zz.usage) : ''}${typeof zoneSPL === 'function' && zoneSPL(zz) ? ' · ' + zoneSPL(zz) + 'dB' : ''}</button>`).join('')}
     <div style="background:#faf8f4;border:1px solid #e3ded3;border-inline-start:5px solid ${zColor(z)};border-radius:10px;padding:4px 10px 8px;margin:2px 0 4px">
@@ -608,13 +608,35 @@ function wizPropHTML() {
     <b style="font-size:13px">💡 סימנתי ${pr.length} אזורים — כך זה נראה על התכנית (בכתום)</b>
     <p style="margin:5px 0 7px;font-size:12.5px;font-weight:700">להתחיל מהסימון הזה?</p>
     <div style="display:flex;gap:6px;margin-bottom:8px"><button class="sec" style="margin:0;background:#0f6e56;color:#fff;font-weight:700" onclick="wizPropAll(true)">✓ כן, להתחיל מזה</button><button class="sec" style="margin:0" onclick="wizPropAll(false)">✕ לא, אסמן בעצמי</button></div>
+    <button class="sec" style="margin:0 0 8px;background:#534ab7;color:#fff;font-weight:700;border-color:#534ab7" onclick="wizPropFix()" title="ההצעה הופכת לאזורים רגילים שאפשר לתקן (לגרור פינות, למחוק, למזג, לצייר אזור חסר). בסוף לוחצים 'שמור את התיקון' — וההבדל בין ההצעה לתיקון נשמר ללימוד">✎ להשתמש ולתקן — אשמור את התיקון בסוף</button>
     <p class="hint" style="margin:0 0 2px">או אזור-אזור:</p>
     ${pr.map(z => `<div style="display:flex;gap:6px;align-items:center;margin-top:5px;font-size:12px"><input type="checkbox" title="סמן למיזוג" style="width:auto;margin:0" ${(WIZ.msel || []).includes(z.id) ? 'checked' : ''} onchange="wizMergeSel('${z.id}',this.checked)"><span style="flex:1;cursor:pointer;${selZone === z.id ? 'font-weight:800' : ''}" onclick="selZone='${z.id}';WIZ.zid='${z.id}';render();wizRender()" title="הצג על התכנית">📍 ${esc(z.name)} <span style="color:#777">${m2(z)}</span></span>
       <button class="sec" style="width:auto;margin:0;padding:3px 9px;background:#eef7f1;border-color:#0f6e56;color:#0f6e56;font-weight:700" onclick="wizPropOk('${z.id}',true)">✓ אשר</button>
+      <button class="sec" style="width:auto;margin:0;padding:3px 9px;background:#efeefc;border-color:#534ab7;color:#3d3699;font-weight:700" onclick="wizPropFix('${z.id}')" title="להשתמש באזור הזה ולתקן אותו — התיקון יישמר בסוף">✎ תקן</button>
       <button class="sec" style="width:auto;margin:0;padding:3px 9px;background:#fdeee8;border-color:#f3c9bd;color:#8c2f16" onclick="wizPropOk('${z.id}',false)">✕</button></div>`).join('')}
     ${(() => { const n = (WIZ.msel || []).filter(id => pr.some(z => z.id === id)).length; return `<button class="sec" style="margin:7px 0 0;${n >= 2 ? 'background:#534ab7;color:#fff;font-weight:700' : 'opacity:.55'}" ${n >= 2 ? '' : 'disabled'} onclick="wizMerge()" title="סמן ☐ שניים או יותר — הם יתאחדו לאזור אחד">🔗 מזג את המסומנים לאזור אחד${n ? ' (' + n + ')' : ' — סמן ☐ שניים או יותר'}</button>`; })()}
     <p class="hint" style="margin:5px 0 0">אפשר לגרור פינות של אזור מוצע לפני האישור.</p>${typeof zoneLearnLine === 'function' ? zoneLearnLine() : ''}</div>`;
 }
+/* ✎ מצב תיקון: ההצעה האוטומטית בשימוש, מתקנים על התכנית, ובסוף שומרים את התיקון (zoneFix* ב-plantext.js) */
+function wizPropFix(id) {
+  const n = zoneFixStart(id); if (!n) return;
+  const z = id ? (P.zones || []).find(x => x.id === id) : (P.zones || []).find(x => zoneFixHas(x.id));
+  if (z) { WIZ.zid = z.id; selZone = z.id; }
+  render(); save(); wizRender();
+  uiToast('✎ מצב תיקון — תקן את האזורים על התכנית, ובסוף לחץ "💾 שמור את התיקון"', 7000);
+}
+function wizFixHTML() {
+  const F = P.zoneFix; if (!F || typeof zoneFixDiff !== 'function') return '';
+  if (!F.on) return F.saved ? `<p class="hint" style="margin:0 0 6px;color:#4b3fb8">💾 התיקון האחרון להצעה האוטומטית נשמר (${new Date(F.saved).toLocaleDateString('he-IL')}): ${zoneFixSumTxt(F.sum || {})}</p>` : '';
+  const D = zoneFixDiff(), pend = (P.zones || []).some(z => z.prop);
+  return `<div style="background:#efeefc;border:2px solid #534ab7;border-radius:10px;padding:8px;margin:0 0 8px">
+    <b style="font-size:13px">✎ מצב תיקון — ${F.auto.length} אזורים מהזיהוי האוטומטי</b>
+    <p class="hint" style="margin:4px 0 6px;line-height:1.55">תקן על התכנית: גרור פינות, הוסף או מחק נקודות, מחק אזור מיותר, מזג, שנה שם, או צייר אזור שחסר. כשהחלוקה נכונה — שמור.</p>
+    <p style="margin:0 0 7px;font-size:12px"><b>עד עכשיו:</b> ${zoneFixSumTxt(D.sum)}</p>
+    <div style="display:flex;gap:6px"><button class="sec" style="flex:2;margin:0;background:#0f6e56;color:#fff;font-weight:700;${pend ? 'opacity:.55' : ''}" onclick="wizFixSave()" title="ההבדל בין ההצעה לתיקון נשמר ללימוד, והחלוקה המתוקנת נשמרת כדוגמת אימון של התכנית">💾 שמור את התיקון</button>
+    <button class="sec" style="flex:1;margin:0" onclick="uiConfirm('לצאת ממצב תיקון בלי לשמור את ההשוואה? האזורים נשארים כמו שהם.').then(ok=>{if(ok){zoneFixCancel();wizRender()}})" title="האזורים נשארים; רק ההשוואה להצעה לא נשמרת">בלי לשמור</button></div></div>`;
+}
+function wizFixSave() { if (zoneFixSave()) wizRender(); }
 function wizMergeSel(id, on) { WIZ.msel = (WIZ.msel || []).filter(x => x !== id); if (on) WIZ.msel.push(id); wizRender(); }
 /* מיזוג אזורים מוצעים שחולקו בטעות: אזור אחד בגבולות של כולם, השם הכי משמעותי (לא "חלל N") */
 function wizMerge() {
@@ -625,13 +647,13 @@ function wizMerge() {
 function wizPropOk(id, ok) {
   const z = (P.zones || []).find(x => x.id === id); if (!z) return;
   zoneLearnLog(ok ? 'approve' : 'reject', { m2: zoneM2(z), lab: !/^חלל \d+$/.test(z.name) });
-  if (ok) delete z.prop; else { P.zones = P.zones.filter(x => x.id !== id); if (selZone === id) selZone = null; }
+  if (ok) { delete z.prop; if (P.zoneFix && P.zoneFix.on) (P.zoneFix.base = P.zoneFix.base || []).push(id); } else { P.zones = P.zones.filter(x => x.id !== id); if (selZone === id) selZone = null; }
   const nx = (P.zones || []).find(x => x.prop); if (nx) { WIZ.zid = nx.id; selZone = nx.id; } else if (ok) { WIZ.zid = id; selZone = id; }
   render(); save(); wizRender();
 }
 function wizPropAll(ok) {
   (P.zones || []).filter(z => z.prop).forEach(z => zoneLearnLog(ok ? 'approve' : 'reject', { m2: zoneM2(z), lab: !/^חלל \d+$/.test(z.name), all: true }));
-  if (ok) (P.zones || []).forEach(z => delete z.prop); else P.zones = (P.zones || []).filter(z => !z.prop);
+  if (ok) (P.zones || []).forEach(z => { if (z.prop && P.zoneFix && P.zoneFix.on) (P.zoneFix.base = P.zoneFix.base || []).push(z.id); delete z.prop; }); else P.zones = (P.zones || []).filter(z => !z.prop);
   const z0 = (P.zones || [])[0]; WIZ.zid = z0 && z0.id; selZone = z0 ? z0.id : null;
   render(); save(); wizRender();
 }
@@ -648,6 +670,7 @@ function wizNext() {
   if (WIZ.step === WS('zone')) {
     if ((P.zones || []).some(z => z.prop)) { uiToast('💡 יש אזורים מוצעים — אשר או דחה אותם לפני שממשיכים'); return; }
     if (!(P.zones || []).length) { uiToast('🗺 אין עדיין אזור — צייר אזור או קרא את הכיתובים ואשר אזור מוצע'); return; }
+    if (P.zoneFix && P.zoneFix.on && typeof zoneFixSave === 'function') zoneFixSave();   /* "בסוף" = גם כשממשיכים הלאה: התיקון נשמר לבד */
     const z = wizZone();
     if (z && !z.usage) {
       uiToast('🎯 חובה לבחור מה עושים באזור — זה קובע את העוצמה ואת ההצעות');

@@ -12,7 +12,7 @@ function ztCur() { const sh = typeof curSheet === 'function' ? curSheet(P) : nul
 function ztRel(pts) { const L = bgLeft(), T = bgTop(), W = P.bgW || 1400, H = bgHeightPx(); return pts.map(p => [+((p.x - L) / W).toFixed(4), +((p.y - T) / H).toFixed(4)]); }
 function ztZones() { return (P.zones || []).map(z => ({ name: z.name, usage: z.usage || '', poly: ztRel(z.poly || zoneRectPts(z)) })); }
 /* שמירת החלוקה שעל המסך כ"אמת" לאימון (מחליפה דוגמה קודמת של אותה תכנית) */
-function ztSave() {
+function ztSave(quiet) {
   if (!P.bg || !(P.zones || []).length) { uiToast('אין תכנית או אזורים לשמור כדוגמת אימון'); return; }
   const sh = curSheet(P), list = ztList(), prev = list.find(e => e.pid === P.id && e.sid === (sh && sh.id));
   const img = new Image();
@@ -24,7 +24,7 @@ function ztSave() {
     window.__ztDirty = false; window.__ztToasted = false;
     save(); render();
     if (typeof WIZ !== 'undefined' && WIZ && typeof wizRender === 'function') wizRender();
-    uiToast((prev ? '🎓 דוגמת האימון עודכנה (' : '🎓 נשמר כדוגמת אימון (') + ex.zones.length + ' אזורים) — ' + list.length + ' דוגמאות', 5000);
+    if (!quiet) uiToast((prev ? '🎓 דוגמת האימון עודכנה (' : '🎓 נשמר כדוגמת אימון (') + ex.zones.length + ' אזורים) — ' + list.length + ' דוגמאות', 5000);
   };
   img.onerror = () => uiToast('לא הצלחתי לקרוא את תמונת התכנית');
   img.src = P.bg;

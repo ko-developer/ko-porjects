@@ -2160,8 +2160,8 @@ function zonesMergeIds(ids) {
   const zs = ids.map(id => (P.zones || []).find(z => z.id === id)).filter(Boolean); if (zs.length < 2) return null;
   const area = z => { const b = zoneBounds(z); return b.W * b.H; };
   const keep = zs.find(z => !/^(חלל|אזור) \d+$/.test(z.name)) || zs.slice().sort((a, b) => area(b) - area(a))[0];
-  const wasProp = zs.some(z => z.prop);
-  zoneLearnLog('merge', { n: zs.length, prop: wasProp, m2: zs.map(z => zoneM2(z)) });
+  const wasProp = zs.some(z => z.prop), wasFix = zs.some(z => zoneFixHas(z.id));
+  zoneLearnLog('merge', { n: zs.length, prop: wasProp || wasFix, m2: zs.map(z => zoneM2(z)) });
   zs.filter(z => z !== keep).forEach(z => ptMergeZones(keep.id, z.id));
   if (wasProp) keep.prop = true;
   selZone = keep.id; return keep;
@@ -2169,6 +2169,58 @@ function zonesMergeIds(ids) {
 function zoneMSel(id, on) { ZMSEL = ZMSEL.filter(x => x !== id); if (on) ZMSEL.push(id); render(); }
 function zoneMergeSel() { const k = zonesMergeIds(ZMSEL); ZMSEL = []; if (k) { save(); render(); uiToast('🔗 אוחדו לאזור אחד: ' + k.name); } }
 function zoneM2(z) { const b = zoneBounds(z); return P.scale ? Math.round(b.W * b.H * P.scale * P.scale) : 0; }
+/* ===== ✎ "להשתמש ולתקן — לשמור את התיקון בסוף" (אורי, 16.12.2026: "ניתוח האזורים האוטומטי דורש תיקון — אני רוצה אפשרות להגיד לו להשתמש ולשמור את התיקון בסוף") =====
+   ההצעה האוטומטית מצולמת (P.zoneFix.auto) והאזורים הופכים לאזורים רגילים שאפשר לתקן בכל הכלים. "💾 שמור את התיקון" משווה את מה שהוצע למה שנשאר:
+   נמחק → 'reject' · לא שונה → 'approve' · שונה צורה → 'fix' (עם IoU ושטחים) · צויר חדש → 'add' — הכול ל-store.zoneLearn; הזוג המלא (הצעה ↔ תיקון)
+   נשמר בפרויקט (P.zoneFix) והחלוקה המתוקנת נשמרת כדוגמת 🎓 אימון של התכנית (ztSave) — האמת שמולה נמדד הזיהוי האוטומטי. */
+function zoneFixHas(id) { const F = P.zoneFix; return !!(F && F.on && F.auto.some(a => a.id === id)); }
+function zoneSnap(z) { const b = zoneBounds(z), r = v => Math.round(v * 10) / 10;
+  return { id: z.id, name: z.name, m2: zoneM2(z), a: P.scale && typeof zoneArea === 'function' ? Math.round(zoneArea(z) * P.scale * P.scale) : 0,
+    poly: z.poly ? z.poly.map(p => ({ x: r(p.x), y: r(p.y) })) : [{ x: r(b.L), y: r(b.T) }, { x: r(b.L + b.W), y: r(b.T) }, { x: r(b.L + b.W), y: r(b.T + b.H) }, { x: r(b.L), y: r(b.T + b.H) }] }; }
+function polyHasPt(poly, x, y) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; }
+function polyIoU(A, B) { const xs = A.concat(B).map(p => p.x), ys = A.concat(B).map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), N = 80; let it = 0, un = 0;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = x0 + (x1 - x0) * (i + 0.5) / N, y = y0 + (y1 - y0) * (j + 0.5) / N, a = polyHasPt(A, x, y), b = polyHasPt(B, x, y); if (a && b) it++; if (a || b) un++; }
+  return un ? it / un : 0; }
+/* מתחילים תיקון: כל ההצעות (או הצעה אחת) הופכות לאזורים רגילים, וההצעה המקורית נשמרת להשוואה */
+function zoneFixStart(id) {
+  const pr = (P.zones || []).filter(z => z.prop && (!id || z.id === id)); if (!pr.length) return 0;
+  if (!(P.zoneFix && P.zoneFix.on)) P.zoneFix = { on: true, t: Date.now(), auto: [], base: (P.zones || []).filter(z => !z.prop).map(z => z.id) };
+  pr.forEach(z => { if (!P.zoneFix.auto.some(a => a.id === z.id)) P.zoneFix.auto.push(zoneSnap(z)); delete z.prop; });
+  return pr.length;
+}
+/* ההשוואה: מה שהוצע מול מה שעל התכנית עכשיו */
+function zoneFixDiff() {
+  const F = P.zoneFix; if (!F || !F.auto) return null;
+  const final = (P.zones || []).filter(z => !z.prop).map(zoneSnap), rows = [], sum = { same: 0, changed: 0, removed: 0, merged: 0, added: 0, renamed: 0 };
+  for (const a of F.auto) {
+    const f = final.find(x => x.id === a.id), lab = !/^(חלל|אזור) \d+$/.test(a.name);
+    if (!f) { const cx = a.poly.reduce((s, p) => s + p.x, 0) / a.poly.length, cy = a.poly.reduce((s, p) => s + p.y, 0) / a.poly.length, into = final.find(x => polyHasPt(x.poly, cx, cy));
+      if (into) { sum.merged++; rows.push({ k: 'merged', a, into: into.name }); } else { sum.removed++; rows.push({ k: 'removed', a, lab }); } continue; }
+    const iou = polyIoU(a.poly, f.poly), ren = f.name !== a.name; if (ren) sum.renamed++;
+    if (iou >= 0.97) { sum.same++; rows.push({ k: 'same', a, f, lab, ren }); } else { sum.changed++; rows.push({ k: 'changed', a, f, lab, ren, iou: Math.round(iou * 100) / 100 }); }
+  }
+  final.filter(f => !F.auto.some(a => a.id === f.id) && !(F.base || []).includes(f.id)).forEach(f => { sum.added++; rows.push({ k: 'added', f, lab: !/^(חלל|אזור) \d+$/.test(f.name) }); });
+  return { final, rows, sum };
+}
+function zoneFixSumTxt(sum) { return [sum.changed ? sum.changed + ' תוקנו' : '', sum.removed ? sum.removed + ' נמחקו' : '', sum.merged ? sum.merged + ' מוזגו' : '', sum.added ? sum.added + ' נוספו' : '', sum.renamed ? sum.renamed + ' שמות שונו' : '', sum.same ? sum.same + ' בלי שינוי' : ''].filter(Boolean).join(' · ') || 'בלי שינוי'; }
+function zoneFixSave() {
+  const F = P.zoneFix; if (!F || !F.on) return null;
+  if ((P.zones || []).some(z => z.prop)) { uiToast('💡 יש עוד אזורים מוצעים — אשר, תקן או דחה אותם לפני שמירת התיקון'); return null; }
+  const D = zoneFixDiff();
+  for (const r of D.rows) {
+    if (r.k === 'removed') zoneLearnLog('reject', { m2: r.a.m2, lab: r.lab, fix: 1 });
+    else if (r.k === 'same') zoneLearnLog('approve', { m2: r.a.m2, lab: r.lab, fix: 1 });
+    else if (r.k === 'changed') zoneLearnLog('fix', { m2: r.a.m2, a0: r.a.a, a1: r.f.a, iou: r.iou, lab: r.lab, pts: [r.a.poly.length, r.f.poly.length] });
+    else if (r.k === 'added') zoneLearnLog('add', { m2: r.f.m2, lab: r.lab });
+  }
+  P.zoneFix = { on: false, t: F.t, saved: Date.now(), auto: F.auto, final: D.final, sum: D.sum };
+  const train = typeof ztSave === 'function' && !!P.bg && D.final.length > 0;
+  save(); render();
+  if (train) ztSave(true);   /* החלוקה המתוקנת = דוגמת האימון של התכנית */
+  uiToast('💾 התיקון נשמר: ' + zoneFixSumTxt(D.sum) + (train ? ' — וגם כדוגמת 🎓 אימון של התכנית' : ''), 8000);
+  return D.sum;
+}
+function zoneFixCancel() { if (P.zoneFix && P.zoneFix.on) { delete P.zoneFix; save(); render(); } }
 /* ===== 📚 לומד מהתיקונים של המשתמש באזורים המוצעים =====
    כל פעולה על הצעה נרשמת (store.zoneLearn — משותף לכל הפרויקטים): אישור/דחייה עם השטח והאם היה כיתוב, מיזוג, החלפה במילוי 🪄.
    בהצעה הבאה מוחלים הכללים שנלמדו:
