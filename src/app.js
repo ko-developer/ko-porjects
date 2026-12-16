@@ -1444,14 +1444,24 @@ function sheetRackDlg(shId) {
       if (cur) { sh.nodes = sh.nodes.filter(n => n !== cur); sh.cables = (sh.cables || []).filter(c => c.from !== cur.id && c.to !== cur.id); }
       delete sh.rackFrom; save(); render(); uiToast('🗄 "' + sh.name + '" עם ארון משלה'); return;
     }
-    const [s2id, nid] = v.split('|'); const s2 = P.sheets.find(x => x.id === s2id), real = s2 && (s2.nodes || []).find(n => n.id === nid); if (!real) return;
+    const [s2id, nid] = v.split('|'); sheetRackUse(shId, s2id, nid);
+  };
+}
+/* התכנית sh מתחברת לארון nid שבתכנית s2id (ארון מייצג ⇡) — גם מהאשף, שלב החיווט */
+function sheetRackUse(shId, s2id, nid) {
+  const sh = P.sheets.find(x => x.id === shId); if (!sh) return false;
+  const cur = (sh.nodes || []).find(n => n.proxy);
+  {
+    const s2 = P.sheets.find(x => x.id === s2id), real = s2 && (s2.nodes || []).find(n => n.id === nid); if (!real) return false;
     const pt = sh.riser || { x: 1100, y: 700 };
     if (cur) { cur.proxy = { sh: s2id, nid }; cur.name = '⇡ ' + real.name; cur.sub = 'ארון משותף — ב"' + s2.name + '"'; cur.ru = real.ru || cur.ru; if (sh.riser) { cur.x = 2200 - pt.x - 20; cur.y = pt.y - 24; } }
     else sh.nodes.push({ id: uid('n'), kind: 'rack', proxy: { sh: s2id, nid }, name: '⇡ ' + real.name, sub: 'ארון משותף — ב"' + s2.name + '"', x: 2200 - pt.x - 20, y: pt.y - 24, ru: real.ru || 12, min: true });
     sh.rackFrom = s2id; proxyBind(P); if (typeof recalcCableLengths === 'function') recalcCableLengths(); save(); render();
     uiToast('🗄 "' + sh.name + '" מחווטת לארון "' + real.name + '" שב"' + s2.name + '" — הכבלים יחושבו דרך הפיר', 6000);
-  };
+    return true;
+  }
 }
+window.sheetRackUse = sheetRackUse;
 /* ⇡ פיר: הנקודה בתכנית שבה הצנרת עולה/יורדת לקומה אחרת */
 function riserPick(shId) { const id = shId || P.curSheet; if (id !== P.curSheet) sheetGo(id); window.__riserPick = { sh: id }; render(); uiToast('⇡ לחץ על התכנית במקום הפיר / מעבר הצנרת בין הקומות — Esc לביטול', 6000); }
 function riserSet(pt) {
@@ -9635,8 +9645,8 @@ function rackSetRu(rk, u) {
   rk.ru = Math.max(u, used <= u ? 0 : top);
 }
 /* אורי, 23.11.2026: "כשבחרתי בבדיקת שלמות ארון 6U היה צריך להתבטל הארון 12U מההצעה" — ארון שנבחר מחליף את הארון הקיים של אותו ארון בתכנית */
-function gapAddRack(rkId, minU) {
-  const c = rackCabCands(minU)[0]; if (!c) { uiToast('⚠ אין בקטלוג ארון של ' + minU + 'U ומעלה — בחר ידנית'); gapSearch('ארון תקשורת'); return; }
+/* הליבה: הארון c (שורת קטלוג) נכנס להצעה כארון של rk — מחליף את הארון הקיים של אותו ארון בתכנית, באותה שורה */
+function rackCabSet(rkId, c) {
   const rk = byId(rkId), old = rk ? rackCabRowsOf(rk) : [];
   pushHistory();
   let it = null; const gone = [];
@@ -9647,8 +9657,93 @@ function gapAddRack(rkId, minU) {
   if (!it) { it = { on: true, qty: 1, name: c.r[1], key: c.r[0], src: 'בדיקת שלמות', dest: 'rack', ru: c.u, cat: 'other', u: 1, iid: uid('i'), added: true, placed: 1 };   /* added — הארון כבר בתכנית, לא ליצור עוד אחד */ if (rk) it.rack = rk.id; autoPrice(it); impItems.push(it); }
   if (rk) { rackSetRu(rk, c.u); if (!rk.srcIid || !impItems.some(x => x.iid === rk.srcIid)) rk.srcIid = it.iid; }
   render(); save();
-  uiToast((gone.length ? '🔁 ארון ' + gone.join(' + ') + ' הוחלף בארון ' : '➕ נוסף ארון ') + c.u + 'U: ' + c.r[1].slice(0, 50) + (c.r[3] > 0 ? ' (במלאי ' + c.r[3] + ')' : ' (אין מלאי)'), 6000); gapBack();
+  uiToast((gone.length ? '🔁 ארון ' + gone.join(' + ') + ' הוחלף בארון ' : '➕ נוסף ארון ') + c.u + 'U: ' + c.r[1].slice(0, 50) + (c.r[3] > 0 ? ' (במלאי ' + c.r[3] + ')' : ' (אין מלאי)'), 6000);
+  return it;
 }
+function gapAddRack(rkId, minU) {
+  const c = rackCabCands(minU)[0]; if (!c) { uiToast('⚠ אין בקטלוג ארון של ' + minU + 'U ומעלה — בחר ידנית'); gapSearch('ארון תקשורת'); return; }
+  rackCabSet(rkId, c); gapBack();
+}
+/* ===== 🗄 מכירת ארון מגברים (אורי, 16.12.2026 — על שלב החיווט באשף: "צריך פונקצייה למכירת ארון מגברים") =====
+   לכל ארון בתכנית: כמה U הציוד תופס, הארון המומלץ (כלל הבית: +2U, הקטן ביותר בקטלוג, במלאי קודם), ומה יש כבר בהצעה. מכירה = rackCabSet. */
+function rackCabInfo(rk) {
+  const used = (rk.units || []).reduce((s2, u) => s2 + (+u.u || 1), 0), wantU = used + 2, rows = rackCabRowsOf(rk);
+  const have = rows.slice().sort((a, b) => rackCabU(b.name) - rackCabU(a.name))[0] || null;
+  return { used, wantU, have, haveU: have ? rackCabU(have.name) : 0, cab: rackCabCands(wantU)[0] || null };
+}
+/* המחיר שייכנס להצעה (autoPrice: מחירון ERP_PRICES קודם) — כדי שהכפתור יציג את אותו מחיר */
+function rackCabPrice(c) { return typeof ERP_PRICES !== 'undefined' && ERP_PRICES[c.r[0]] != null ? ERP_PRICES[c.r[0]] : c.r[2]; }
+function rackCabPick(rkId) {
+  const rk = byId(rkId); if (!rk) return;
+  const I = rackCabInfo(rk), list = rackCabCands(Math.max(1, I.used)).slice(0, 40), pr = v => +v > 0 ? '₪' + Math.round(+v).toLocaleString() : '—';
+  document.getElementById('rackCabOv')?.remove();
+  const m = uiModal(`<b style="font-size:14px">🗄 ארון מגברים — ${esc(rk.name.slice(0, 30))}</b>
+    <p class="muted" style="font-size:12px;margin:5px 0 8px">הציוד תופס <b>${I.used}U</b> · מומלץ ארון <b>${I.wantU}U</b> ומעלה (2U רזרבה לאוורור ולהרחבה). לחיצה על ארון מכניסה אותו להצעה${I.have ? ' ומחליפה את הארון הקיים' : ''}.</p>
+    <div style="max-height:52vh;overflow-y:auto">${list.map(c => `<button style="display:flex;gap:8px;align-items:center;width:100%;text-align:right;margin-bottom:5px;${I.have && I.have.key === c.r[0] ? 'background:#eef7f1;border-color:#0f6e56' : c.u < I.wantU ? 'opacity:.75' : ''}" onclick="rackCabSell('${rk.id}','${jsq(String(c.r[0]))}')"><b style="flex:none;width:34px">${c.u}U</b><span style="flex:1;font-size:12px">${esc(c.r[1].slice(0, 70))}${I.have && I.have.key === c.r[0] ? ' <b style="color:#0f6e56">✓ בהצעה</b>' : ''}${I.cab && I.cab.r[0] === c.r[0] ? ' <b style="color:#534ab7">★ מומלץ</b>' : ''}${c.u < I.wantU ? ' <span style="color:#9a3412">(בלי רזרבה)</span>' : ''}</span><span style="flex:none;font-size:11.5px;color:${c.r[3] > 0 ? '#0f6e56' : '#9a3412'}">${c.r[3] > 0 ? 'מלאי ' + c.r[3] : 'אין מלאי'}</span><b style="flex:none;width:62px;text-align:left">${pr(rackCabPrice(c))}</b></button>`).join('') || '<p class="muted">אין בקטלוג ארון שמתאים ל-' + I.used + 'U.</p>'}</div>
+    <div style="display:flex;gap:6px;margin-top:8px"><button style="flex:1" onclick="document.getElementById('rackCabOv').remove();gapSearch('ארון')">🔍 חיפוש חופשי בקטלוג</button><button style="flex:1;background:#f3d9d2" onclick="document.getElementById('rackCabOv').remove()">סגור</button></div>`);
+  m.id = 'rackCabOv'; m.firstElementChild.style.maxWidth = '620px';
+  m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+}
+function rackCabSell(rkId, key) {
+  const rk = byId(rkId); if (!rk) return;
+  const c = key ? rackCabCands(1).find(x => String(x.r[0]) === String(key)) : rackCabInfo(rk).cab;
+  if (!c) { uiToast('⚠ אין בקטלוג ארון מתאים — בחר ידנית'); rackCabPick(rkId); return; }
+  rackCabSet(rkId, c);
+  document.getElementById('rackCabOv')?.remove();
+  if (typeof WIZ !== 'undefined' && WIZ && typeof wizRender === 'function') wizRender();
+}
+window.rackCabPick = rackCabPick; window.rackCabSell = rackCabSell;
+/* ===== 📥 פריטי הארון מההצעה → הארון שבתכנית, בלי גרירה (אורי, 16.12.2026: "אני רוצה דרך פשוטה להוסיף פריטים של ארון לארון בתכנית בלי לגרור אליו") =====
+   כל שורה בהצעה שיעדה "יחידה בארון" ועוד לא הוצבה במלואה נכנסת לארון: אותו רישום כמו גרירה (srcIid, bumpPlaced), הארון גדל לפי הצורך.
+   אין ארון בתכנית → שואלים: להתחבר לארון של תכנית אחרת (⇡) או ארון חדש כאן. כמה ארונות → בוחרים. */
+function rackFillRows() { return impItems.filter(it => it.on !== false && (it.dest === 'unit' || it.dest === 'panelUnit') && Math.round(+it.qty || 0) - (it.placed || 0) > 0 && !(typeof isKeypadItem === 'function' && isKeypadItem(it.name)) && !(typeof isServiceItem === 'function' && isServiceItem(it.name))); }
+function rackFillCount() { return rackFillRows().reduce((s2, it) => s2 + Math.round(+it.qty || 0) - (it.placed || 0), 0); }
+function rackNewHere() {
+  const z = (typeof wizZone === 'function' && typeof WIZ !== 'undefined' && WIZ && wizZone()) || (P.zones || []).find(x => x.id === selZone) || (P.zones || [])[0];
+  let px = 300, py = 200; if (z) { const b = zoneBounds(z); px = b.L + b.W - 46; py = b.T + 34; }
+  const rk = { id: uid('n'), kind: 'rack', name: 'ריכוז מגברים', sub: z ? z.name : '', x: 2200 - px - 20, y: py - 24, ru: 12, units: [], min: true };
+  P.nodes.push(rk); (P.zones || []).forEach(zz => { if (!zz._rackNodeId || !byId(zz._rackNodeId)) zz._rackNodeId = rk.id; });
+  return rk;
+}
+function rackFillFromOffer(rkId) {
+  const rows = rackFillRows(); if (!rows.length) { uiToast('אין בהצעה פריטי ארון שמחכים להצבה'); return; }
+  const racks = P.nodes.filter(n => n.kind === 'rack' && !n.hidden);
+  let rk = rkId === 'new' ? null : rkId ? byId(rkId) : racks.length === 1 ? racks[0] : null;
+  if (!rk && rkId !== 'new') {
+    /* אין ארון / כמה ארונות — שואלים לאן */
+    const other = []; if (!racks.length) for (const s2 of P.sheets || []) { if (s2.id === P.curSheet) continue; for (const n of s2.nodes || []) if (n.kind === 'rack' && !n.proxy && !n.hidden) other.push({ sh: s2, n }); }
+    if (racks.length || other.length) {
+      document.getElementById('rackFillOv')?.remove();
+      const m = uiModal(`<b style="font-size:14px">📥 לאיזה ארון להכניס את ${rackFillCount()} פריטי הארון?</b>
+        <div style="margin-top:10px">${racks.map(r => `<button style="display:block;width:100%;text-align:right;margin-bottom:5px" onclick="document.getElementById('rackFillOv').remove();rackFillFromOffer('${r.id}')">🗄 ${esc(r.name.slice(0, 40))} · ${(r.units || []).length} יחידות</button>`).join('')}
+        ${other.slice(0, 5).map(o => `<button style="display:block;width:100%;text-align:right;margin-bottom:5px;background:#efeefc;border-color:#534ab7" onclick="document.getElementById('rackFillOv').remove();if(sheetRackUse('${P.curSheet}','${o.sh.id}','${o.n.id}'))rackFillFromOffer()" title="בתכנית הזו יופיע ארון מייצג (⇡), והפריטים נכנסים לארון האמיתי">⇡ ${esc(o.n.name.slice(0, 30))} — ב"${esc(o.sh.name.slice(0, 18))}" · ${(o.n.units || []).length} יחידות</button>`).join('')}
+        <button style="display:block;width:100%;text-align:right;margin-bottom:5px" onclick="document.getElementById('rackFillOv').remove();rackFillFromOffer('new')">➕ ארון חדש בתכנית הזו</button>
+        <button style="display:block;width:100%;margin-top:4px;background:#f3d9d2" onclick="document.getElementById('rackFillOv').remove()">ביטול</button></div>`);
+      m.id = 'rackFillOv'; return;
+    }
+  }
+  pushHistory();
+  if (!rk) rk = rackNewHere();
+  const T = rk.proxy ? ((proxyReal(rk) || {}).n || rk) : rk;   /* ארון מייצג — היחידות והגובה של הארון האמיתי */
+  T.units = T.units || [];
+  let n2 = 0; const names = [];
+  for (const it of rows) {
+    it.iid = it.iid || uid('i');
+    const rem = Math.round(+it.qty || 0) - (it.placed || 0), qty = Math.round(+it.qty || 0), uu = it.u || 1;
+    for (let k = 0; k < rem; k++) {
+      let pos = firstFree(T, uu); if (pos < 0) { T.ru = (+T.ru || 0) + uu; pos = firstFree(T, uu); }
+      const unit = { id: uid('u'), name: it.name + (qty > 1 ? ` (${(it.placed || 0) + 1})` : ''), u: uu, cat: it.cat || 'other', pos, srcIid: it.iid, key: it.key };
+      if (it.dest === 'panelUnit') unit.panel = panelFromItem(it, uu);
+      T.units.push(unit); rackArrange(T); bumpPlaced(it); n2++;
+    }
+    names.push((rem > 1 ? rem + '× ' : '') + shortModel(it.name).slice(0, 22));
+  }
+  if (rk !== T) rk.ru = T.ru;
+  sel = rk.id; ui.tab = 'node'; render(); save();
+  if (typeof WIZ !== 'undefined' && WIZ && typeof wizRender === 'function') wizRender();
+  uiToast('📥 ' + n2 + ' יחידות נכנסו לארון "' + T.name.slice(0, 24) + '": ' + names.slice(0, 6).join(' · ') + (names.length > 6 ? ' …' : ''), 8000);
+}
+window.rackFillFromOffer = rackFillFromOffer;
 /* ארון מיותר בהצעה (יותר ארונות מאשר בתכנית): יורד מההצעה, והארון שבתכנית מקבל את הגובה של הארון שנשאר */
 function gapDropRackCab(iid) {
   const o = impItems.find(x => x.iid === iid); if (!o) { gapBack(); return; }
@@ -16928,7 +17023,7 @@ function offerSecRows(list, rowFn) {   /* ממיין לפי חלקי ההצעה 
   const sorted = list.map((g, j) => ({ g, j, s: idx(offerSectionOf(g.it)) })).sort((a, b) => a.s - b.s || a.j - b.j);
   let h = '', cur = -1;
   for (const x of sorted) {
-    if (x.s !== cur) { cur = x.s; const n = sorted.filter(y => y.s === cur).length; h += `<tr><td colspan="14" style="background:#f4f2ec;color:#5b4b8a;font-weight:700;font-size:11.5px;padding:3px 10px;border-top:1px solid #e3dfd5">${OFFER_SECS[cur][1]} <span class="muted" style="font-weight:400">· ${n}</span></td></tr>`; }
+    if (x.s !== cur) { cur = x.s; const n = sorted.filter(y => y.s === cur).length; h += `<tr><td colspan="14" style="background:#f4f2ec;color:#5b4b8a;font-weight:700;font-size:11.5px;padding:3px 10px;border-top:1px solid #e3dfd5">${OFFER_SECS[cur][1]} <span class="muted" style="font-weight:400">· ${n}</span>${OFFER_SECS[cur][0] === 'elec' && rackFillCount() ? ` <button style="margin:0 8px;padding:2px 10px;font-size:11.5px;background:#0f6e56;color:#fff;border-color:#0f6e56;font-weight:700" onclick="rackFillFromOffer()" title="כל פריטי הארון שעוד לא הוצבו נכנסים לארון שבתכנית — בלי לגרור">📥 הכנס לארון שבתכנית (${rackFillCount()})</button>` : ''}</td></tr>`; }
     h += rowFn(x.g);
   }
   return h;

@@ -309,6 +309,7 @@ function wizStepHTML(s) {
     <p class="hint">לכל אזור: טבלת הניתוב מציגה ערוצים, אום, יחס הספק, דיליי ו-Bridge. אשר "חבר" בכל אזור — ורק אז ממשיכים לקיט ההתקנה.</p>
     ${zs.map(zz => { const w2 = wizWireStat(zz); const ok = w2.tot && w2.fed >= w2.tot;
       return `<button class="sec ${ok ? 'done' : ''}" onclick="wizEnsureMic('${zz.id}');window.__patchDone=wizWireStepDone;smartWire('${zz.id}')">${ok ? '✓' : '🔌'} ${esc(zz.name)} — ${w2.fed}/${w2.tot} רמקולים מחווטים${ok ? '' : ' · פתח לאישור'}</button>`; }).join('') || '<p class="hint">אין עדיין אזורים בנויים — חזור לשלב המערכת.</p>'}
+    ${wizRackCabHTML()}
     ${allOk ? '<button class="big" style="background:#0f6e56" onclick="WIZ.step=WS(\'kit\');wizRender()">✓ הכל מחווט — המשך לקיט ההתקנה</button>' : ''}`;
   }
   if (k === 'kit') {
@@ -637,6 +638,42 @@ function wizFixHTML() {
     <button class="sec" style="flex:1;margin:0" onclick="uiConfirm('לצאת ממצב תיקון בלי לשמור את ההשוואה? האזורים נשארים כמו שהם.').then(ok=>{if(ok){zoneFixCancel();wizRender()}})" title="האזורים נשארים; רק ההשוואה להצעה לא נשמרת">בלי לשמור</button></div></div>`;
 }
 function wizFixSave() { if (zoneFixSave()) wizRender(); }
+/* 🗄 ארון מגברים בשלב החיווט: לכל ארון בתכנית — כמה U בשימוש, מה בהצעה, ומכירה בלחיצה (rackCab* ב-app.js) */
+function wizRackCabHTML() {
+  if (typeof rackCabInfo !== 'function') return '';
+  const all = (P.nodes || []).filter(n => n.kind === 'rack' && !n.hidden), racks = all.filter(n => !n.proxy), prox = all.filter(n => n.proxy);
+  const pr = v => +v > 0 ? ' · ₪' + Math.round(+v).toLocaleString() : '';
+  const nFill = typeof rackFillCount === 'function' ? rackFillCount() : 0;
+  const fillBtn = nFill ? `<button class="big" style="background:#0f6e56;margin:8px 0 0" onclick="rackFillFromOffer()" title="כל פריטי הארון שבהצעה (מגברים, פרוססורים…) שעוד לא הוצבו נכנסים לארון שבתכנית — בלי לגרור">📥 הכנס ${nFill} פריטי ארון מההצעה לארון</button>` : '';
+  const card = (ok, inner) => `<div style="background:${ok ? '#f1f8f4' : '#fff4e5'};border:1.5px solid ${ok ? '#0f8a5f' : '#ff8a00'};border-radius:10px;padding:8px;margin:8px 0 6px">${inner}</div>`;
+  /* אין ארון בתכנית הזו: מתחברים לארון של תכנית אחרת, או מציבים ארון חדש כאן */
+  if (!all.length) {
+    if (nFill) return fillBtn + '<p class="hint" style="margin:3px 0 6px">אין עדיין ארון בתכנית הזו — בלחיצה תבחר: ארון של תכנית אחרת או ארון חדש כאן.</p>';
+    const other = []; for (const s2 of P.sheets || []) { if (s2.id === P.curSheet) continue; for (const n of s2.nodes || []) if (n.kind === 'rack' && !n.proxy && !n.hidden) other.push({ sh: s2, n }); }
+    return card(false, `<b style="font-size:13px">🗄 ארון מגברים — אין ארון בתכנית הזו</b>
+      <p style="margin:4px 0 6px;font-size:12px;line-height:1.5">הרמקולים מתחווטים לארון מגברים. ${other.length ? 'בחר: להתחבר לארון שכבר קיים בתכנית אחרת, או להציב ארון חדש כאן.' : 'הצב ארון מגברים בתכנית — המגברים ייכנסו אליו ב"חבר".'}</p>
+      ${other.slice(0, 4).map(o => `<button class="sec" style="margin:0 0 5px;background:#534ab7;color:#fff;font-weight:700;border-color:#534ab7" onclick="sheetRackUse('${P.curSheet}','${o.sh.id}','${o.n.id}');wizRender()" title="בתכנית הזו יופיע ארון מייצג (⇡); הכבלים מחושבים דרך הפיר עד הארון האמיתי">⇡ חבר לארון "${esc(o.n.name.slice(0, 22))}" שב"${esc(o.sh.name.slice(0, 16))}" · ${(o.n.units || []).length} יחידות</button>`).join('')}
+      <button class="sec" style="margin:0;${other.length ? '' : 'background:#0f6e56;color:#fff;font-weight:700'}" onclick="wizRackNew()" title="ארון חדש מוצב ליד האזור; אחר כך בוחרים לו ארון מהקטלוג להצעה">➕ ארון מגברים חדש בתכנית הזו</button>`);
+  }
+  return fillBtn + prox.map(px => { const R = typeof proxyReal === 'function' ? proxyReal(px) : null;
+    return card(true, `<b style="font-size:13px">🗄 ארון מגברים — ${esc(px.name.slice(0, 28))}</b>
+      <p style="margin:4px 0 6px;font-size:12px;line-height:1.5">${R ? 'התכנית מחווטת לארון "' + esc(R.n.name.slice(0, 24)) + '" שב"' + esc(R.sh.name.slice(0, 18)) + '" (' + (R.n.units || []).length + ' יחידות). הארון עצמו נמכר בתכנית שבה הוא עומד.' : 'ארון מייצג — הארון האמיתי לא נמצא.'}</p>
+      <button class="sec" style="margin:0" onclick="sheetRackDlg('${P.curSheet}')">🔁 שנה ארון</button>`); }).join('') + racks.map(rk => {
+    if (!(rk.units || []).length) return card(false, `<b style="font-size:13px">🗄 ארון מגברים — ${esc(rk.name.slice(0, 26))}</b><p style="margin:4px 0 0;font-size:12px;line-height:1.5">הארון עדיין ריק — פתח את האזור ואשר "חבר": המגברים ייכנסו לארון, ואז אפשר לבחור לו ארון מהקטלוג לפי הגובה.</p>`); const I = rackCabInfo(rk), small = I.have && I.haveU < I.used, same = I.have && I.cab && I.have.key === I.cab.r[0], ok = I.have && !small;
+    return `<div style="background:${ok ? '#f1f8f4' : '#fff4e5'};border:1.5px solid ${ok ? '#0f8a5f' : '#ff8a00'};border-radius:10px;padding:8px;margin:8px 0 6px">
+      <b style="font-size:13px">🗄 ארון מגברים — ${esc(rk.name.slice(0, 26))}</b>
+      <p style="margin:4px 0 6px;font-size:12px;line-height:1.5">הציוד בארון: <b>${I.used}U</b> · מומלץ ארון <b>${I.wantU}U</b> (2U רזרבה)<br>${I.have ? (small ? '<b style="color:#c1121f">⚠ בהצעה ארון ' + I.haveU + 'U — קטן מהציוד:</b> ' : '<b style="color:#0f6e56">✓ בהצעה:</b> ') + esc(I.have.name.slice(0, 48)) + ' · ' + I.haveU + 'U' + pr(I.have.price) : '<b style="color:#9a3412">אין ארון בהצעת המחיר</b>'}</p>
+      <div style="display:flex;gap:6px">${I.cab && !same ? `<button class="sec" style="flex:2;margin:0;${ok ? '' : 'background:#0f6e56;color:#fff;font-weight:700'}" onclick="rackCabSell('${rk.id}','')" title="${esc(I.cab.r[1])}${I.cab.r[3] > 0 ? ' · במלאי ' + I.cab.r[3] : ' · אין מלאי'}">${I.have ? '🔁 החלף לארון ' : '➕ הוסף להצעה ארון '}${I.cab.u}U${pr(rackCabPrice(I.cab))}</button>` : ''}
+      <button class="sec" style="flex:1;margin:0" onclick="rackCabPick('${rk.id}')" title="כל הארונות בקטלוג שמתאימים לציוד — גודל, מלאי ומחיר">🔍 ${I.have ? 'ארון אחר' : 'בחר ארון'}</button></div></div>`; }).join('');
+}
+/* ארון מגברים חדש בתכנית הנוכחית — ליד האזור הנבחר (כמו בבנייה האוטומטית); ריק עד "חבר" */
+function wizRackNew() {
+  if ((P.nodes || []).some(n => n.kind === 'rack' && !n.hidden)) { wizRender(); return; }
+  pushHistory();
+  const rk = rackNewHere();
+  sel = rk.id; render(); save(); wizRender();
+  uiToast('🗄 ארון מגברים הוצב' + (rk.sub ? ' בפינת "' + rk.sub + '"' : '') + ' — גרור אותו למקום הנכון', 7000);
+}
 function wizMergeSel(id, on) { WIZ.msel = (WIZ.msel || []).filter(x => x !== id); if (on) WIZ.msel.push(id); wizRender(); }
 /* מיזוג אזורים מוצעים שחולקו בטעות: אזור אחד בגבולות של כולם, השם הכי משמעותי (לא "חלל N") */
 function wizMerge() {
