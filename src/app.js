@@ -7647,6 +7647,18 @@ function spkConnInfo(name) {
 }
 const ltrIso = v => v ? '\u2066' + v + '\u2069' : '';   /* טקסט לטיני ("1+/1-") בתוך שורה עברית — בלי היפוך סדר */
 function spkConnTxt(name) { const c = spkConnInfo(name); return [ltrIso(c.conn), c.pins && ('פינים ' + ltrIso(c.pins))].filter(Boolean).join(' · '); }
+/* עריכה בטבלה בלי לצייר אותה מחדש — הפוקוס נשאר, Tab ממשיך לשדה הבא. ערך ריק = חזרה לנתון היצרן */
+function spkConnSet(name, field, el) {
+  const ms = store.spkMeta = store.spkMeta || {}, k = rearKey(name), v = String(el.value || '').trim();
+  ms[k] = ms[k] || {};
+  if (v) ms[k][field] = v; else delete ms[k][field];
+  save();
+  const ci = spkConnInfo(name), base = el.dataset.base || '', cur = ci[field] || base, ed = !!ms[k][field];
+  if (!v) el.value = cur;
+  el.style.borderColor = ed ? '#c96f4a' : cur ? '#0f8a5f' : '#8a8377';
+  el.style.background = ed ? '#fff6f1' : cur ? '#f1f8f4' : '#fff';
+  el.title = cur ? cur + (ed ? ' (הוזן ידנית)' : ' (דף היצרן)') : '';
+}
 /* מילוי מהיר לכל הדגמים שמוצגים עכשיו בטבלה (אחרי חיפוש) */
 function spkConnBulk() {
   const names = window.__spkRowsShown || []; if (!names.length) return;
@@ -10369,7 +10381,8 @@ const prettyRe = re => String(re).replace(/^\/|\/i?$/g, '').replace(/\(\?![^)]*\
 /* ===== מנהל טבלת נתונים — טאבים: רמקולים / מגברים / פרוססורים ===== */
 function spkDataManager(tab) {
   tab = tab || window.__spkTab || 'spk'; window.__spkTab = tab;
-  const old = document.getElementById('spkDbOv'); if (old) old.remove();
+  const old = document.getElementById('spkDbOv'), keepTop = old && old.firstElementChild && window.__spkTabPrev === tab ? old.firstElementChild.scrollTop : 0; if (old) old.remove();
+  window.__spkTabPrev = tab;
   const cell = (v) => v == null || v === '' ? '—' : v;
   const rows = [];
   /* סוג מוצר משוער משם הדגם — ניתן לדריסה בעמודת "סוג" */
@@ -10491,9 +10504,11 @@ function spkDataManager(tab) {
        <td style="text-align:center"><input value="${cell(r.d.w)}" style="width:44px;text-align:center;border:1px solid #ccc;border-radius:4px" onchange="${fn}(${arg},'w',this.value)"></td>
        <td style="text-align:center"><input value="${cell(r.d.o)}" style="width:32px;text-align:center;border:1px solid #ccc;border-radius:4px" onchange="${fn}(${arg},'o',this.value)"></td>
        <td style="text-align:center"><select style="font-size:11px;border:1px solid #ccc;border-radius:4px;background:#fff" onchange="spkMetaSet('${nmA}','amp',this.value);spkDataManager('spk')">${[['passive', 'פסיבי'], ['bi', 'Bi-amp'], ['tri', 'Tri-amp'], ['active', 'מוגבר (אקטיבי)']].map(([v, t]) => `<option value="${v}" ${(meta.amp || spkAmpMode(r.name)) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
-       ${(() => { const ci = spkConnInfo(r.name), multi = ['bi', 'tri'].includes(meta.amp || spkAmpMode(r.name)), bc = (ed, v) => ed ? '#c96f4a' : v ? '#0f8a5f' : '#ddd';
-         return `<td style="text-align:center"><input list="spkConnDL" value="${esc(ci.conn)}" placeholder="—" title="${esc(ci.conn ? ci.conn + (ci.connEd ? ' (הוזן ידנית)' : ' (דף היצרן)') : 'המחברים בגב — לא ידוע. הזן סוג וכמות')}" dir="ltr" style="width:150px;text-align:left;border:1px solid ${bc(ci.connEd, ci.conn)};border-radius:4px;font-size:10.5px" onchange="spkMetaSet('${nmA}','conn',this.value.trim())"></td>
-       <td style="text-align:center">${multi ? '<span class="muted" style="font-size:10px" title="הפינים נקבעים לכל פס בשורה שמתחת">לפי פס ↓</span>' : `<input list="spkPinsDL" value="${esc(ci.pins)}" placeholder="—" title="${esc(ci.pins ? ci.pins + (ci.pinsEd ? ' (הוזן ידנית)' : ' (דף היצרן)') : 'חיווט הפינים — לא ידוע. למשל 1+/1-')}" dir="ltr" style="width:74px;text-align:center;border:1px solid ${bc(ci.pinsEd, ci.pins)};border-radius:4px;font-size:10.5px" onchange="spkMetaSet('${nmA}','pins',this.value.trim())">`}</td>`; })()}
+       ${(() => { const ci0 = spkConnInfo(r.name), ci = { ...ci0, conn: ci0.conn || r.d.conn || '', pins: ci0.pins || r.d.pins || '' }, multi = ['bi', 'tri'].includes(meta.amp || spkAmpMode(r.name));
+         const st = (ed, v, w, al) => `width:${w}px;height:22px;padding:1px 5px;text-align:${al};border:1.5px solid ${ed ? '#c96f4a' : v ? '#0f8a5f' : '#8a8377'};background:${ed ? '#fff6f1' : v ? '#f1f8f4' : '#fff'};border-radius:5px;font-size:11.5px;cursor:text`;
+         const tt = (ed, v, emp) => esc(v ? v + (ed ? ' (הוזן ידנית)' : ' (דף היצרן)') : emp);
+         return `<td style="text-align:center"><input list="spkConnDL" dir="ltr" value="${esc(ci.conn)}" data-base="${esc(r.d.conn || '')}" placeholder="✎ הקלד" title="${tt(ci.connEd, ci.conn, 'המחברים בגב — לא ידוע. הקלד סוג וכמות, למשל 2 x Neutrik NL4')}" style="${st(ci.connEd, ci.conn, 146, 'left')}" onfocus="this.select()" onchange="spkConnSet('${nmA}','conn',this)"></td>
+       <td style="text-align:center">${multi ? '<span class="muted" style="font-size:10px" title="הפינים נקבעים לכל פס בשורה שמתחת">לפי פס ↓</span>' : `<input list="spkPinsDL" dir="ltr" value="${esc(ci.pins)}" data-base="${esc(r.d.pins || '')}" placeholder="✎ הקלד" title="${tt(ci.pinsEd, ci.pins, 'חיווט הפינים — לא ידוע. הקלד, למשל 1+/1-')}" style="${st(ci.pinsEd, ci.pins, 84, 'center')}" onfocus="this.select()" onchange="spkConnSet('${nmA}','pins',this)">`}</td>`; })()}
        <td style="text-align:center;white-space:nowrap">${r.d.url ? `<a href="${esc(r.d.url)}" target="_blank" title="דף המוצר">🔗</a>` : ''}${r.d.pdf ? `<a href="${esc(r.d.pdf)}" target="_blank" title="מפרט PDF">📄</a>` : ''}${r.d.man ? `<a href="${esc(r.d.man)}" target="_blank" title="מדריך משתמש (PDF)">📘</a>` : ''}<button style="padding:0 4px;font-size:10px" title="ערוך קישור/PDF" onclick="editSpkLink(${arg})">✎</button></td>` :
       tab === 'amp' ?
         `<td style="text-align:center"><select title="מותג — הבחירה מסדרת את הקיבוץ בטבלה" style="max-width:112px;border:1px solid #ccc;border-radius:4px;font-size:11px;background:#fff" onchange="if(this.value==='__new'){spkBrandNew('${nmA}')}else spkMetaSet('${nmA}','brand',this.value)">${allBrands.map(b2 => `<option ${r.brand === b2 ? 'selected' : ''}>${esc(b2)}</option>`).join('')}<option value="__new">➕ מותג חדש…</option></select></td>
@@ -10534,6 +10549,7 @@ function spkDataManager(tab) {
       </tbody></table>
     <p class="muted" style="font-size:10px;margin-top:6px">להרחבת הטבלה עם כל המוצרים מאתרי היצרנים — שלח לצ׳אט את שמות הדגמים או דפי נתונים ואחזיר קובץ ייבוא.</p></div>`;
   document.body.appendChild(ov);
+  if (keepTop) ov.firstElementChild.scrollTop = keepTop;   /* עריכה באמצע הרשימה לא מקפיצה לראש הטבלה */
 }
 /* ===== 🔍 ביקורת מוצרים — מגברים ופרוססורים: פערים בין הטבלה, פריסת הגב, הצילום והמדריך.
    שורות: כל שורה בטבלה (מובנה + מותאם) + פריסות גב שאין להן שורה. לכל מוצר: בדיקות אוטומטיות + הערות/דילמות
