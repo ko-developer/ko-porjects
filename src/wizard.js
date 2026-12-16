@@ -1286,7 +1286,7 @@ async function installerReport() {
       ${(rk.units || []).slice().sort((a, b) => a.pos - b.pos).map(u => `<tr><td>${u.pos + 1}–${u.pos + u.u}</td><td>${ampNo[u.id] ? '<b>מגבר ' + ampNo[u.id].n + '</b> · ' : ''}${esc(u.name)}</td><td>${u.u}U</td><td>${rearVerified(u.name) ? '<span style="color:#0f6e56;font-weight:700">✓ מהספרייה</span>' : '<span style="color:#c1121f;font-weight:700">⚠ לא מאומת</span>'}</td></tr>`).join('') || '<tr><td colspan="4">ריק</td></tr>'}
     </table>`).join('');
   const spk = P.nodes.filter(n => n.kind === 'point' && (!n.ptype || n.ptype === 'speaker' || n.ptype === 'sub')).map(n => `
-    <tr><td>${esc(n.name.slice(0, 40))}</td><td>${esc((n.sub || '').slice(0, 24))}</td><td>${n.hgt ?? '—'} מ׳</td><td>${esc(n.mount || '—')}</td><td>${n.aim != null ? n.aim + '°' : '—'}</td></tr>`).join('');
+    <tr><td>${esc(n.name.slice(0, 40))}</td><td>${esc((n.sub || '').slice(0, 24))}</td><td>${n.hgt ?? '—'} מ׳</td><td>${esc(n.mount || '—')}</td><td>${n.aim != null ? n.aim + '°' : '—'}</td><td>${esc((typeof spkConnTxt === 'function' && spkConnTxt(nodeFullName(n))) || '—')}</td></tr>`).join('');
   const spkNumOf = id => { const n0 = byId(id); const m0 = n0 && (n0.name || '').match(/\((\d+)\)/); return m0 ? m0[1] : ''; };
   /* לוח המשיכה = קווים שנמשכים בחלל. פאץ׳ פנימי בארון (מ=אל) שייך לגב הארון, לא למשיכה */
   const isInternal = c => c.from === c.to;
@@ -1371,7 +1371,7 @@ async function installerReport() {
     <p class="meta">קוטר צינור לפי הכבל: ${typeof CONDUIT_RULES !== 'undefined' ? CONDUIT_RULES.rules.map(r => r.cable + ' → ' + r.conduit).join(' · ') + ' · מולטי, כניסה לריכוז וקופסאות מולטי → 50' : ''}. <b>${typeof CONDUIT_RULES !== 'undefined' ? esc(CONDUIT_RULES.pullWire) : ''}</b></p>
 
     ${coverImg}
-    <h2>רמקולים — תלייה וכיוון</h2><table><tr><th>רמקול</th><th>מיקום</th><th>גובה</th><th>תושבת</th><th>כיוון</th></tr>${spk || '<tr><td colspan="5">—</td></tr>'}</table>
+    <h2>רמקולים — תלייה וכיוון</h2><table><tr><th>רמקול</th><th>מיקום</th><th>גובה</th><th>תושבת</th><th>כיוון</th><th>מחברים בגב · פינים</th></tr>${spk || '<tr><td colspan="6">—</td></tr>'}</table>
     ${rackConn}
     <h2>ארונות — סדר הרכבה</h2>${racks || '<p>אין ארונות</p>'}
     <h2>כתב כמויות</h2><table><tr><th></th><th>פריט</th><th>מק"ט</th><th>כמות</th><th>אזור</th></tr>${items || '<tr><td colspan="5">—</td></tr>'}</table>
