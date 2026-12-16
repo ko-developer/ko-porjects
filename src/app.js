@@ -8076,11 +8076,14 @@ function patchRender() {
   }).join('');
   const insBlock = (PATCH.ins || []).length ? `
     <div style="font-size:12px;font-weight:700;margin:2px 0 5px">🎧 מקורות נגינה אל הארון</div>
-    ${insHtml}
-    <div style="font-size:12px;font-weight:700;margin:8px 0 5px">${PATCH.srcPool.length ? '⚠ ' : '✓ '}מקורות ללא כניסה (${PATCH.srcPool.length})</div>
-    <div class="pchPool ${PATCH.srcPool.length ? '' : 'ok'}" data-slot="srcpool">${PATCH.srcPool.map(id2 => patchSrcChip(id2)).join('') || '<small style="color:#0f6e56;font-size:11.5px">כל המקורות מחוברים ✓</small>'}</div>
-    ${patchSrcAddHTML()}
-    ${patchSoundCardHTML()}
+    <div class="pchSplit"><div class="pchMain">${insHtml}</div>
+    <div class="pchSide">
+      <div style="font-size:12px;font-weight:700;margin:0 0 6px;color:${PATCH.srcPool.length ? '#b3320b' : '#0f6e56'}">${PATCH.srcPool.length ? '⚠ ' : '✓ '}מקורות ללא כניסה (${PATCH.srcPool.length})</div>
+      <div class="pchPool ${PATCH.srcPool.length ? '' : 'ok'}" data-slot="srcpool">${PATCH.srcPool.map(id2 => patchSrcChip(id2)).join('') || '<small style="color:#0f6e56;font-size:11.5px">כל המקורות מחוברים ✓<br><span style="color:#8a8377">גרור לכאן מקור כדי לנתק אותו מכניסה</span></small>'}</div>
+      ${PATCH.srcPool.length ? '<small style="display:block;color:#8a8377;font-size:10.5px;line-height:1.4;margin-top:6px">גרור מקור לכניסה, או לחץ עליו ואז על הכניסה</small>' : ''}
+      ${patchSrcAddHTML()}
+      ${patchSoundCardHTML()}
+    </div></div>
     <div style="height:1px;background:#e3ded3;margin:12px 0"></div>` :
     ((PATCH.srcPool || []).length ? `<div style="font-size:11.5px;color:#c96a13;background:#fdf3e6;border-radius:9px;padding:7px 9px;margin-bottom:9px">🎧 יש ${PATCH.srcPool.length} מקורות נגינה בתכנית, אבל אין בארון פרוססור/מיקסר לחבר אליו — <button onclick="patchProcPicker()" style="padding:2px 10px;font-weight:700;background:#eef7f1;color:#0f6e56">➕ הוסף פרוססור</button> להצעה ולארון.</div>` : '');
   /* אורי (7.12.2026): "אני רוצה שהאזור של רמקולים ללא ערוץ יהיה בצד" — עמודה דביקה לצד המגברים, במקום בתחתית הרשימה */
@@ -17868,8 +17871,6 @@ const ZONE_BRANDS = [['KT', 'KT'], ['Unicorn', 'Unicorn'], ['K&F', 'Kling & Frei
 /* ערך ישן שנשמר באזור ('KT / Unicorn') — תואם לשני המותגים */
 function zoneBrandMatch(kb, b) { return kb === 'KT / Unicorn' ? brandIsKT(b) : b === kb; }
 const USAGES = ['מוזיקת רקע', 'חדר כושר — חלל כללי', 'בית קפה', 'מסעדה', 'סטודיו בחדר כושר', 'מוזיקה לבר', 'מסעדה + DJ', 'הופעות חיות', 'סטודיו ספינינג', 'מוזיקת ריקודים', 'מועדון על מלא'];
-/* תכליות שדורשות מיקרופון מובנה בתכנון (מדריך/מנחה) */
-const USAGE_MIC = { 'סטודיו בחדר כושר': 1, 'סטודיו ספינינג': 1, 'הופעות חיות': 1 };
 /* מקורות נגינה אפשריים לאזור — קובעים מה נדרש בארון (מיקסר / כרטיס קול / פרוססור עם כניסת מיק) */
 const SOURCES = [
   ['stream', '🎵 סטרימר / מוזיקה מסופקת'],
@@ -17880,7 +17881,9 @@ const SOURCES = [
   ['phone', '📱 טלפון / בלוטות׳'],
 ];
 /* מה המקורות מחייבים — מוצג למשתמש ומזין את בניית הארון */
-function zoneMic(z) { return !!(z && (((z.sources || []).includes('mic')) || USAGE_MIC[z.usage])); }
+/* אורי, 17.12.2026: "תמיד אתה מראה את המיקרופון כשלא בחרנו גם" — מיקרופון נדרש רק כשסומן 🎤 במקורות האזור.
+   (קודם גם התכלית — הופעות חיות / סטודיו — הפעילה אותו, וב"שכחתי משהו?" נכתב "נבחר מיקרופון כמקור" בלי שנבחר) */
+function zoneMic(z) { return !!(z && (z.sources || []).includes('mic')); }
 function sourceNeeds(z) {
   const s2 = (z && z.sources) || [];
   const mic = zoneMic(z);
