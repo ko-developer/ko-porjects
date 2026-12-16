@@ -79,6 +79,7 @@ function conduitFor(c) {
 /*__DATA:REAR_LAYOUTS__*/
 /*__DATA:ERP_SOLD__*/
 /*__DATA:ERP_FILTERS__*/
+/*__DATA:ERP_INACTIVE__*/
 /*__DATA:MATRIX_SPK__*/
 
 const CONNS = {
@@ -9319,6 +9320,8 @@ function projGapCheck() {
     const un = spkN.filter(n => nodeInZone(n, z) && !fed.has(n.id)).length;
     if (un) finds.push({ i: '🔌', k: 'wire|' + z.id, t: un + ' רמקולים לא מחווטים באזור "' + esc(z.name) + '"', b: 'חווט עכשיו', fn: `smartWire('${z.id}')` });
   });
+  /* 0. ⛔ פריט לא פעיל ב-ERP — ההצעה לא תיקלט איתו */
+  erpInactiveRows().forEach(it => finds.push({ i: '⛔', k: 'inactive|' + it.iid, t: 'לא פעיל ב-ERP — לא ייקלט בהצעה: ' + esc((it.name || '').slice(0, 48)) + ' (' + esc(it.key) + ')', b: '🔄 החלף מוצר', fn: `startReplace('${it.iid}')` }));
   /* 1א. מיקרופון נדרש — יש מיקרופון בהצעה? והאם הפרוססור יודע לנהל אותו? */
   const micZones = (P.zones || []).filter(z => zoneMic(z));
   if (micZones.length) {
@@ -16163,6 +16166,22 @@ function wireFromItem(iid) {
 let ERP_INFO = null;
 /* דירוג תוצאות חיפוש: קודם מלאי גבוה, ואז פריטים על 0 לפי הנמכרים לאחרונה
    (ERP_SOLD = [תאריך מכירה אחרון, מס׳ שורות, כמות מצטברת] לכל מק"ט) */
+/* ⛔ פריטים לא פעילים בחשבשבת — אורי, 17.12.2026: "אל תראה פריטים לא פעילים באפליקציה הזאת".
+   scripts/refresh-erp.js משאיר אותם מחוץ ל-ERP_ITEMS (לא מופיעים באף חיפוש / בורר / המלצה), ושומר את המק"טים ב-ERP_INACTIVE —
+   כדי ששורה ישנה בהצעה או בקיט תסומן ותוחלף לפני השליחה ל-ERP (create_offer מסרב לפריט לא פעיל).
+   פריט שהושבת אחרי הריענון האחרון נלמד מתשובת ה-ERP (erpInactiveLearn) ומסומן עד סוף הסשן. */
+const ERP_INACTIVE_SET = new Set((typeof ERP_INACTIVE !== 'undefined' ? ERP_INACTIVE : []).map(String));
+function erpInactive(key) { return key != null && key !== '' && ERP_INACTIVE_SET.has(String(key).trim()); }
+function erpInactiveRows() { return impItems.filter(it => it.on !== false && (+it.qty || 0) > 0 && it.dest !== 'ignore' && erpInactive(it.key)); }
+function erpInactiveLearn(txt) { const ks = [...String(txt || '').matchAll(/:\s*(\S+) is inactive in Hashavshevet/g)].map(m => m[1]); ks.forEach(k => ERP_INACTIVE_SET.add(k)); return ks; }
+const ERP_INACTIVE_TAG = '<span style="font-size:10px;white-space:nowrap;color:#fff;background:#c1121f;border-radius:5px;padding:0 5px;font-weight:700" title="הפריט סומן לא פעיל בחשבשבת — ה-ERP לא יקלוט אותו בהצעה. החלף אותו בפריט פעיל">⛔ לא פעיל ב-ERP</span>';
+/* ההודעה שמוצגת בחלון ההצעה ל-ERP במקום השגיאה באנגלית: אילו שורות לא פעילות + החלפה בלחיצה */
+function erpInactiveMsgHTML(rows) {
+  return `<div style="background:#fdeeee;border:2px solid #c1121f;border-radius:12px;padding:11px 13px;margin-top:4px;font-size:13px;line-height:1.6;text-align:right">
+    <b style="color:#c1121f">⛔ ${rows.length} פריטים בהצעה לא פעילים ב-ERP</b> — ההצעה לא נשלחה. החלף אותם בפריט פעיל (או הסר אותם) ושלח שוב:
+    ${rows.map(it => `<div style="display:flex;gap:8px;align-items:center;margin-top:5px;background:#fff;border-radius:8px;padding:5px 8px"><span style="flex:1;min-width:0">${esc((it.name || '').slice(0, 70))} <code style="font-size:11px;color:#666">${esc(it.key || '')}</code></span><button style="flex:none;font-weight:700;background:#eef7f1;color:#0f6e56" onclick="erpInactiveFix('${it.iid}')">🔄 החלף</button></div>`).join('')}</div>`;
+}
+window.erpInactiveFix = iid => { const o = document.getElementById('offerOv'); if (o) o.remove(); dockOpen = true; replFor = null; startReplace(iid); };
 /* קבוצת הפילטר של פריט ב-ERP (INSTALL / IMPORT / RENT …) — מגיע משדה Filter */
 function erpFilter(key) { return (key && typeof ERP_FILTERS !== 'undefined' && ERP_FILTERS[key]) || ''; }
 function erpItemsByFilter(f) {
@@ -16193,6 +16212,7 @@ function byStockThenSold(ka, kb) {
 }
 /* תג מלאי אחיד לכל רשימת חיפוש באפליקציה */
 function stockTag(key) {
+  if (erpInactive(key)) return ERP_INACTIVE_TAG;
   const inf = key ? erpInfo(key) : null;
   if (!inf) return '<span class="muted" style="font-size:10px">—</span>';
   const sd = soldInfo(key);
@@ -16276,6 +16296,7 @@ function imgCell(key, size, name) {
 }
 function stockBadge(key) {
   if (String(key || '').trim() === '1') return '<span style="color:#777">כללי</span>';   /* פריט כללי — אין לו מלאי, אין מה להתריע */
+  if (erpInactive(key)) return ERP_INACTIVE_TAG;
   const inf = erpInfo(key);
   if (!inf) return '';
   const st = inf.svc ? '<span style="color:#777">שירות</span>' : inf.qty > 0 ? `<span style="color:#0a7a4b">מלאי: ${inf.qty}</span>` : '<span style="color:#a32222">אין מלאי</span>';   /* סעיף התקנה/תכנות/כיוון — אין מלאי, אין מה להתריע */
@@ -16812,6 +16833,7 @@ function sendOffer() {
     if (mode === 'new' && !payload.project_name) { alert('תן שם לפרויקט החדש.'); return; }
     if (mode !== 'existing' && !payload.account_key) { alert(mode === 'new' ? 'בחר לקוח מהרשימה — הפרויקט החדש נוצר על החשבון שלו.' : 'בחר לקוח מהרשימה.'); return; }
     const out = document.getElementById('ofSrvOut');
+    { const bad = erpInactiveRows(); if (bad.length) { out.innerHTML = erpInactiveMsgHTML(bad); return; } }   /* ⛔ לא שולחים הצעה עם פריט לא פעיל */
     btn.disabled = true; btn.textContent = '⏳ יוצר הצעה ב-ERP…';
     try {
       const r = await fetch('/api/erp/offer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
@@ -16856,7 +16878,9 @@ function sendOffer() {
         save();
         if (projUrl) window.open(projUrl, '_blank', 'noopener'); /* ניווט אוטומטי אל הפרויקט */
       } else {
-        out.innerHTML = '❌ ' + (j.errors || ['שגיאה לא ידועה']).map(esc).join('<br>') + (j.need_signin ? ' <a href="/api/auth/erp/start" style="font-weight:700">כניסה עם KO ERP</a>' : '');
+        const learned = erpInactiveLearn((j.errors || []).join('\n'));   /* פריט שהושבת בחשבשבת אחרי ריענון הקטלוג */
+        if (learned.length) { renderImp(); const bad = erpInactiveRows(); out.innerHTML = bad.length ? erpInactiveMsgHTML(bad) : '❌ ' + learned.map(esc).join(', ') + ' — לא פעיל ב-ERP'; }
+        else out.innerHTML = '❌ ' + (j.errors || ['שגיאה לא ידועה']).map(esc).join('<br>') + (j.need_signin ? ' <a href="/api/auth/erp/start" style="font-weight:700">כניסה עם KO ERP</a>' : '');
         btn.disabled = false; btn.textContent = ofBtnText();
       }
     } catch (e) {
@@ -17083,6 +17107,7 @@ function renderImp() {
         <td style="white-space:nowrap">${acc ? `<span title="אביזר — משויך למוצר, לא מוצב בתכנית" style="font-size:13px">🔩</span>` : ''}${canDrag ? `<span data-dragi="${i}" title="גרור אל התכנית" style="cursor:grab;user-select:none;font-size:14px;color:#c96f4a">⠿</span>` : ''}${rowImgHTML(it, canPin, pinOn)}${canWire ? `<button onclick="wireFromItem('${it.iid}')" title="פרוס כבל זה — לחץ על שני מוצרים בתכנית (Esc לסיום)" style="padding:0 5px;font-size:12px;${wireOn ? 'background:#ff8a50' : 'background:transparent'}">🔌</button>` : ''}${canConn ? `<button onclick="connPinFromItem('${it.iid}')" title="נקור מחבר על קצה כבל — לחץ ליד קצה של כבל בתכנית" style="padding:0 5px;font-size:12px;${connOn ? 'background:#ff8a50' : 'background:transparent'}">📌</button>` : ''}</td>
         <td>${it.added ? '✓' : `<input type="checkbox" ${it.on ? 'checked' : ''} onchange="impItems[${i}].on=this.checked">`}</td>
         <td><input style="width:42px" type="number" min="0" value="${it.qty}" title="כמות — ניתנת לעריכה בכל שלב עד אישור הלקוח" onchange="setItemQty(${i},this.value)">${(() => {
+          if (erpInactive(it.key)) return '';
           const inf = it.key ? erpInfo(it.key) : null;
           if (!inf) return '';
           if (inf.svc || isServiceItem(it.name)) return '<div style="font-size:9px;line-height:1.5;margin-top:2px;color:#777">שירות</div>';   /* התקנה / תכנות / כיוון — בלי מלאי */
@@ -17096,7 +17121,7 @@ function renderImp() {
           <option value="">— בחר מוצר —</option>
           ${impItems.filter(x => x.iid !== it.iid && isSpeakerItem(x.name)).map(x => `<option value="${x.iid}" ${it.parentIid === x.iid ? 'selected' : ''}>${esc(x.name.slice(0, 30))}</option>`).join('')}
         </select></div>` : ''}${`<div style="margin-top:2px"><select title="סיווג הפריט — קובע מה קורה בנקירה/גרירה על התכנית: מוקד (רמקול/סאב/מכשיר בודד), יחידה בארון, פאנל, ארון, כבל, שירות" style="font-size:10px;max-width:190px;color:${DEST_COL[it.dest] || '#555'}" onchange="setItemDest(${i},this.value)">${Object.entries(DEST_HE).map(([v, t]) => `<option value="${v}" ${(it.dest || 'point') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`}</td>
-        <td style="white-space:nowrap"><input style="width:76px;font-size:11px;${it.key ? '' : 'border-color:#c1121f'}" value="${esc(it.key || '')}" placeholder="ללא מק״ט" title="${it.key ? 'מק״ט ERP — ניתן לתיקון' : 'אין מק״ט — השורה לא תיקלט בהצעה ב-ERP'}" onchange="impItems[${i}].key=this.value.trim()||undefined;autoPrice(impItems[${i}]);renderImp();save()"></td>
+        <td style="white-space:nowrap"><input style="width:76px;font-size:11px;${it.key ? '' : 'border-color:#c1121f'}" value="${esc(it.key || '')}" placeholder="ללא מק״ט" title="${it.key ? 'מק״ט ERP — ניתן לתיקון' : 'אין מק״ט — השורה לא תיקלט בהצעה ב-ERP'}" onchange="impItems[${i}].key=this.value.trim()||undefined;autoPrice(impItems[${i}]);renderImp();save()">${erpInactive(it.key) ? `<div style="margin-top:3px">${ERP_INACTIVE_TAG}<br><button onclick="startReplace('${it.iid}')" style="margin-top:2px;padding:1px 7px;font-size:10.5px;font-weight:700;background:#fdeeee;color:#c1121f;border:1px solid #c1121f">🔄 החלף מוצר</button></div>` : ''}</td>
         <td><input style="width:58px" type="number" min="0" value="${it.price ?? ''}" onchange="impItems[${i}].price=+this.value;renderImp();save()"></td>
         <td style="white-space:nowrap;font-weight:600">${it.price ? '₪' + (it.price * (cnt != null ? cnt : (it.placed || it.qty))).toLocaleString() : '—'}</td>
         <td><input style="width:78px" value="${esc(it.note || '')}" placeholder="הערה" onchange="impItems[${i}].note=this.value;save()"></td>

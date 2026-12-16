@@ -7956,4 +7956,15 @@
 "בפינת":"in the corner of",
 "גרור אותו למקום הנכון":"drag it to the right place",
 "גרור לכאן מקור כדי לנתק אותו מכניסה":"Drag a source here to disconnect it from an input",
-"גרור מקור לכניסה, או לחץ עליו ואז על הכניסה":"Drag a source to an input, or click it and then the input"}
+"גרור מקור לכניסה, או לחץ עליו ואז על הכניסה":"Drag a source to an input, or click it and then the input",
+"הפריט סומן לא פעיל בחשבשבת":"The item is marked inactive in Hashavshevet",
+"ה-ERP לא יקלוט אותו בהצעה":"the ERP will not accept it in a quote",
+"החלף אותו בפריט פעיל":"replace it with an active item",
+"לא פעיל ב-ERP":"inactive in the ERP",
+"לא ייקלט בהצעה":"will not be accepted in the quote",
+"⛔ לא פעיל ב-ERP":"⛔ Inactive in ERP",
+"פריטים בהצעה לא פעילים ב-ERP":"items in the quote are inactive in the ERP",
+"ההצעה לא נשלחה":"the quote was not sent",
+"החלף אותם בפריט פעיל":"Replace them with an active item",
+"או הסר אותם":"or remove them",
+"ושלח שוב":"and send again"}

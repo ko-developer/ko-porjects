@@ -233,6 +233,7 @@ const VIEWER_DATA = {
   ERP_KITS: () => [],
   ERP_CATALOG: () => [],
   ERP_FILTERS: () => ({}),
+  ERP_INACTIVE: () => [],
   KIT_META: () => ({}),
   ERP_ITEMS: rows => { const r = rankOf(rows.map(x => +x[3] || 0).filter(q => q > 0)); return rows.map(([k, n, , q]) => [k, n, 0, +q > 0 ? r(+q) : 0]); },
   /* stockRank: פריט שאזל — לפי תאריך המכירה האחרונה ואז מספר השורות. דירוג אחד לזוג, כתאריך מלאכותי (2000-01-01 + הדירוג בימים) */

@@ -2,7 +2,7 @@
 // המקור האחיד: src/app.js + סמני /*__DATA:NAME__*/ + src/index.template.html.
 import { readFileSync } from 'node:fs';
 
-export const DATA = ['CONDUIT_RULES', 'ERP_ITEMS', 'ERP_PRICES', 'ERP_KITS', 'ERP_CATALOG', 'ERP_IMAGES', 'MODEL_IMAGES', 'REAR_IMAGES', 'REAR_LAYOUTS', 'ERP_SOLD', 'ERP_FILTERS', 'KIT_META', 'LIGHT_FIXTURES', 'I18N_EN'];
+export const DATA = ['CONDUIT_RULES', 'ERP_ITEMS', 'ERP_PRICES', 'ERP_KITS', 'ERP_CATALOG', 'ERP_IMAGES', 'MODEL_IMAGES', 'REAR_IMAGES', 'REAR_LAYOUTS', 'ERP_SOLD', 'ERP_FILTERS', 'ERP_INACTIVE', 'KIT_META', 'LIGHT_FIXTURES', 'I18N_EN'];
 
 // JS מלא של האפליקציה עם נתוני ה-ERP מוזרקים + אשף הזרימה (V2)
 export function matrixSpkJson() {
