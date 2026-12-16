@@ -7659,13 +7659,26 @@ function spkConnSet(name, field, el) {
   el.style.background = ed ? '#fff6f1' : cur ? '#f1f8f4' : '#fff';
   el.title = cur ? cur + (ed ? ' (הוזן ידנית)' : ' (דף היצרן)') : '';
 }
+/* פינים = שדה בחירה (אורי, 16.12.2026: "זה צריך להיות שדה בחירה, לא שדה כתיבה"). ריק = נתון היצרן / לא ידוע; "אחר…" פותח הקלדה חופשית */
+const SPK_PIN_OPTS = ['1+/1-', '2+/2-', '1+/1- LF · 2+/2- HF', '1+/1- or 2+/2- (switch)', '3+/3-', '4+/4-'];
+function spkPinsSelHTML(cur, base, ed, attrs) {
+  const opts = SPK_PIN_OPTS.slice(); if (ed && cur && !opts.includes(cur)) opts.unshift(cur);
+  return `<select dir="ltr" ${attrs} style="width:104px;height:22px;padding:0 3px;border:1.5px solid ${ed ? '#c96f4a' : cur ? '#0f8a5f' : '#8a8377'};background:${ed ? '#fff6f1' : cur ? '#f1f8f4' : '#fff'};border-radius:5px;font-size:11.5px;cursor:pointer"><option value="">${base ? esc(base) : '—'}</option>${opts.filter(o => o !== base).map(o => `<option value="${esc(o)}" ${ed && cur === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="__other">אחר…</option></select>`;
+}
+async function spkPinsPick(name, el) {
+  let v = el.value;
+  if (v === '__other') { const t = await uiPrompt('חיווט הפינים של ' + name + ':', el.dataset.cur || ''); if (t == null) { spkDataManager('spk'); return; } v = String(t).trim(); }
+  const ms = store.spkMeta = store.spkMeta || {}, k = rearKey(name); ms[k] = ms[k] || {};
+  if (v) ms[k].pins = v; else delete ms[k].pins;
+  save(); spkDataManager('spk');
+}
 /* מילוי מהיר לכל הדגמים שמוצגים עכשיו בטבלה (אחרי חיפוש) */
 function spkConnBulk() {
   const names = window.__spkRowsShown || []; if (!names.length) return;
   const ov = uiModal(`<b style="display:block;margin-bottom:6px">⚡ מחברים ופינים ל-${names.length} הדגמים שמוצגים</b>
     <p class="muted" style="font-size:11.5px;margin:0 0 8px">סנן קודם בחיפוש (למשל BR) כדי להחיל רק על משפחה אחת. שדה ריק לא משנה כלום.</p>
     <div class="fld"><label>מחברים</label><input data-c dir="ltr" list="spkConnDL" placeholder="2 x Neutrik NL4"></div>
-    <div class="fld"><label>חיווט פינים</label><input data-p dir="ltr" list="spkPinsDL" placeholder="1+/1-"></div>
+    <div class="fld"><label>חיווט פינים</label><select data-p dir="ltr"><option value="">—</option>${SPK_PIN_OPTS.map(o => `<option>${esc(o)}</option>`).join('')}</select></div>
     <label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:10px;cursor:pointer"><input data-e type="checkbox" style="width:auto" checked> רק לדגמים שאין להם ערך</label>
     <div style="display:flex;gap:6px"><button data-ok style="flex:1;background:#0f6e56;color:#fff;font-weight:700">החל</button><button data-x style="flex:1">ביטול</button></div>`);
   ov.querySelector('[data-x]').onclick = () => ov.remove();
@@ -10468,7 +10481,7 @@ function spkDataManager(tab) {
   window.__spkRowsShown = tab === 'spk' ? rows.map(r => r.name) : [];
   ov.innerHTML = `<div style="background:#fff;border-radius:12px;padding:16px;max-width:${tab === 'spk' ? 1240 : 820}px;width:96%;max-height:88vh;overflow-y:auto;box-shadow:0 12px 40px rgba(0,0,0,.35)">
     <datalist id="spkConnDL"><option value="2 x Neutrik NL4"><option value="1 x Neutrik NL4"><option value="2 x Neutrik NL8"><option value="2 x Neutrik NL4 + Phoenix"><option value="Phoenix / Euroblock"><option value="Wago terminals"><option value="Barrier strip terminals"><option value="XLR in / out · powerCON in / out"></datalist>
-    <datalist id="spkPinsDL"><option value="1+/1-"><option value="2+/2-"><option value="1+/1- LF · 2+/2- HF"><option value="1+/1- or 2+/2- (switch)"></datalist>
+
     <style>#spkDbOv table a{font-size:17px;margin:0 5px;text-decoration:none;display:inline-block}#spkDbOv table a:hover{transform:scale(1.25)}#spkDbOv table td{padding:6px 5px}#spkDbOv table td button{font-size:12.5px;padding:2px 7px}</style>
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="flex:1">📚 טבלת נתונים טכניים (${rows.length})</b>
       <button onclick="document.getElementById('spkDbOv').remove()">✕</button></div>
@@ -10508,7 +10521,7 @@ function spkDataManager(tab) {
          const st = (ed, v, w, al) => `width:${w}px;height:22px;padding:1px 5px;text-align:${al};border:1.5px solid ${ed ? '#c96f4a' : v ? '#0f8a5f' : '#8a8377'};background:${ed ? '#fff6f1' : v ? '#f1f8f4' : '#fff'};border-radius:5px;font-size:11.5px;cursor:text`;
          const tt = (ed, v, emp) => esc(v ? v + (ed ? ' (הוזן ידנית)' : ' (דף היצרן)') : emp);
          return `<td style="text-align:center"><input list="spkConnDL" dir="ltr" value="${esc(ci.conn)}" data-base="${esc(r.d.conn || '')}" placeholder="✎ הקלד" title="${tt(ci.connEd, ci.conn, 'המחברים בגב — לא ידוע. הקלד סוג וכמות, למשל 2 x Neutrik NL4')}" style="${st(ci.connEd, ci.conn, 146, 'left')}" onfocus="this.select()" onchange="spkConnSet('${nmA}','conn',this)"></td>
-       <td style="text-align:center">${multi ? '<span class="muted" style="font-size:10px" title="הפינים נקבעים לכל פס בשורה שמתחת">לפי פס ↓</span>' : `<input list="spkPinsDL" dir="ltr" value="${esc(ci.pins)}" data-base="${esc(r.d.pins || '')}" placeholder="✎ הקלד" title="${tt(ci.pinsEd, ci.pins, 'חיווט הפינים — לא ידוע. הקלד, למשל 1+/1-')}" style="${st(ci.pinsEd, ci.pins, 84, 'center')}" onfocus="this.select()" onchange="spkConnSet('${nmA}','pins',this)">`}</td>`; })()}
+       <td style="text-align:center">${multi ? '<span class="muted" style="font-size:10px" title="הפינים נקבעים לכל פס בשורה שמתחת">לפי פס ↓</span>' : spkPinsSelHTML(ci.pins, r.d.pins || (ci.pinsEd ? '' : ci.pins), ci.pinsEd, `data-cur="${esc(ci.pins)}" title="${tt(ci.pinsEd, ci.pins, 'חיווט הפינים — לא ידוע. בחר מהרשימה')}" onchange="spkPinsPick('${nmA}',this)"`)}</td>`; })()}
        <td style="text-align:center;white-space:nowrap">${r.d.url ? `<a href="${esc(r.d.url)}" target="_blank" title="דף המוצר">🔗</a>` : ''}${r.d.pdf ? `<a href="${esc(r.d.pdf)}" target="_blank" title="מפרט PDF">📄</a>` : ''}${r.d.man ? `<a href="${esc(r.d.man)}" target="_blank" title="מדריך משתמש (PDF)">📘</a>` : ''}<button style="padding:0 4px;font-size:10px" title="ערוך קישור/PDF" onclick="editSpkLink(${arg})">✎</button></td>` :
       tab === 'amp' ?
         `<td style="text-align:center"><select title="מותג — הבחירה מסדרת את הקיבוץ בטבלה" style="max-width:112px;border:1px solid #ccc;border-radius:4px;font-size:11px;background:#fff" onchange="if(this.value==='__new'){spkBrandNew('${nmA}')}else spkMetaSet('${nmA}','brand',this.value)">${allBrands.map(b2 => `<option ${r.brand === b2 ? 'selected' : ''}>${esc(b2)}</option>`).join('')}<option value="__new">➕ מותג חדש…</option></select></td>
