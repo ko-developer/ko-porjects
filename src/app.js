@@ -1530,9 +1530,14 @@ document.addEventListener('pointerup', e => {
 }, true);
 window.sheetRackDlg = sheetRackDlg; window.riserPick = riserPick; window.riserClear = riserClear;
 function sheetTabsHTML() {
-  if (!P.sheets || P.sheets.length < 2 && !P.showSheets) return '';
+  /* 🎨 צילום / הדמיה של התאורה (פירוק תמונה) נשאר זמין כאן כמו כל תכנית (אורי, 20.12.2026): הלשונית של התכנית שלו מסומנת,
+     תמונה שעוד לא נכנסה כתכנית מקבלת לשונית משלה, ולידן כפתור לרשימת הפנסים */
+  const LB = typeof lbkPlanSheet === 'function' && P.lightBreak ? P.lightBreak : null, lbSh = LB ? lbkPlanSheet(LB) : null;
+  if (!P.sheets || P.sheets.length < 2 && !P.showSheets && !LB) return '';
   const lvl = sh => (sh.view === 'front' ? ' <small style="opacity:.8">🎭 חזית</small>' : sh.view === 'side' ? ' <small style="opacity:.8">↔ חתך</small>' : '') + (sh.level != null ? ` <small style="opacity:.75">${sh.level > 0 ? '+' : ''}${sh.level} מ׳</small>` : '');
-  return `<div id="shTabs">${P.sheets.map(sh => `<button class="shTab${sh.id === P.curSheet ? ' on' : ''}" onclick="sheetGo('${sh.id}')" ondblclick="sheetRename('${sh.id}')" title="לחיצה כפולה = שינוי שם · ${(sh.nodes || []).length} מוקדים">${esc(sh.name)}${lvl(sh)}</button>`).join('')}
+  return `<div id="shTabs">${P.sheets.map(sh => `<button class="shTab${sh.id === P.curSheet ? ' on' : ''}" onclick="sheetGo('${sh.id}')" ondblclick="sheetRename('${sh.id}')" title="${lbSh === sh ? 'הצילום / ההדמיה של התאורה · ' : ''}לחיצה כפולה = שינוי שם · ${(sh.nodes || []).length} מוקדים">${lbSh === sh ? '🎨 ' : ''}${esc(sh.name)}${lvl(sh)}</button>`).join('')}
+    ${LB && !lbSh ? `<button class="shTab lbk" onclick="lbkPhotoTab()" title="הצילום / ההדמיה של התאורה — לחיצה מציגה אותו על המסך כתכנית">🎨 ${esc(String(LB.name || 'צילום התאורה').slice(0, 40))}</button>` : ''}
+    ${LB ? `<button class="shTab lbk" onclick="lbkOpen()" title="רשימת הפנסים שזוהו בצילום — כמויות, בחירת מוצרים והצעה">📋 רשימת הפנסים (${LB.rows.length})</button>` : ''}
     <button class="shTab add" onclick="sheetAdd()" title="הוסף תכנית לפרויקט (קומה / מבנה / שרטוט נוסף)">➕ תכנית</button>
     ${P.sheets.length > 1 ? `<button class="shTab" onclick="sheetsView3D()" title="יישור התכניות במבט תלת־ממדי — גרירה, מפלס, סיבוב, קנה מידה, אובייקט משותף וכיתובים זהים">📐 יישור 3D</button><button class="shTab" onclick="sheetDelete('${P.curSheet}')" title="מחק את התכנית הנוכחית">🗑</button>` : ''}</div>`;
 }

@@ -283,12 +283,21 @@ async function lbkAsPlan(url, name) {
   } catch (e) { console.warn('lbkAsPlan', e); return false; }
 }
 /* פירוק קיים שהתמונה שלו עוד לא על המסך → מציגים אותה כתכנית ומקשרים את הפירוק אליה */
-async function lbkShowAsPlan(quiet) {
-  const B = P.lightBreak, W = LBK; if (!B || !W || !W.img) return;
-  if (!(await lbkAsPlan(W.img, B.name))) { if (!quiet) uiToast('התמונה לא נטענה'); return; }
-  B.src = 'bg'; B.sheet = P.curSheet; B.bgLen = String(P.bg).length; if (LBK === W) W.src = 'bg'; save();
-  uiToast('🖼 התמונה מוצגת על המסך כתכנית "' + curSheet(P).name + '"', 5000); if (LBK === W) lbkRender();
+async function lbkShowAsPlan(quiet, img) {
+  const B = P.lightBreak, W = LBK; img = img || (W && W.img); if (!B || !img) return false;
+  if (!(await lbkAsPlan(img, B.name))) { if (!quiet) uiToast('התמונה לא נטענה'); return false; }
+  B.src = 'bg'; B.sheet = P.curSheet; B.bgLen = String(P.bg).length; if (W && LBK === W) W.src = 'bg'; save(); render();
+  uiToast('🖼 התמונה מוצגת על המסך כתכנית "' + curSheet(P).name + '"', 5000); if (W && LBK === W) lbkRender();
+  return true;
 }
+/* הלשונית של הצילום בשורת התכניות: עוברת לתכנית שלו; צילום שעוד לא נכנס כתכנית — נכנס עכשיו */
+function lbkPhotoTab() {
+  const B = P.lightBreak; if (!B) return; const sh = lbkPlanSheet(B);
+  if (sh) { if (P.curSheet !== sh.id) sheetGo(sh.id); return; }
+  const img = (window.__lbkMem && window.__lbkMem.at === B.at && window.__lbkMem.img) || P.lbImg;
+  if (img) lbkShowAsPlan(false, img); else lbkOpen();   /* אין תמונה שמורה (או שהיא עוד בדרך מהשרת) — החלון מציג אותה / מבקש לטעון */
+}
+function lbkTabsSync() { const h = document.getElementById('shTabsHost'); if (h && typeof sheetTabsHTML === 'function') h.innerHTML = sheetTabsHTML(); }
 /* הגיליון שעליו מוצגת התמונה של הפירוק (אם יש) */
 function lbkPlanSheet(B) { return B && B.src === 'bg' && B.sheet ? (P.sheets || []).find(sh => sh.id === B.sheet) || null : null; }
 /* שומר בפרויקט עותק מוקטן של התמונה שנותחה (עד 2000px, JPEG) — המסגרות יחסיות (0–1) ולכן מתאימות לכל גודל */
@@ -323,7 +332,7 @@ function lbkOpen(mode) {
   /* פירוק מלפני שהתמונות הוצגו כתכנית, בפרויקט שהתכנית היחידה שלו ריקה — התמונה נכנסת אליה */
   if (LBK.img && !lbkPlanSheet(B) && (P.sheets || []).length === 1 && lbkSheetEmpty(curSheet(P))) lbkShowAsPlan(true);
 }
-function lbkClose() { if (LBK && LBK.tick) clearInterval(LBK.tick); LBK = null; const ov = document.getElementById('lbkWin'); if (ov) ov.remove(); const ic = document.getElementById('lbkImgCss'); if (ic) ic.remove(); if (typeof dwizRender === 'function' && typeof DWIZ !== 'undefined' && DWIZ) dwizRender(); }
+function lbkClose() { if (LBK && LBK.tick) clearInterval(LBK.tick); LBK = null; lbkTabsSync(); const ov = document.getElementById('lbkWin'); if (ov) ov.remove(); const ic = document.getElementById('lbkImgCss'); if (ic) ic.remove(); if (typeof dwizRender === 'function' && typeof DWIZ !== 'undefined' && DWIZ) dwizRender(); }
 /* התמונה היא תכנית הרקע של הגיליון הפתוח? רק אז אפשר להציב את הפנסים על התכנית */
 function lbkOnPlan() { const B = P.lightBreak; return !!(B && B.src === 'bg' && B.sheet === P.curSheet && P.bg && (!B.bgLen || B.bgLen === String(P.bg).length)); }   /* bgLen: הרקע הוחלף / נחתך מאז הניתוח → המיקומים כבר לא שלו */
 
@@ -706,7 +715,7 @@ async function lbkAnalyze() {
       info: { render_type: d.render_type || '', scale: d.scale_assumption_he || '', summary: d.summary_he || '', notes: d.notes_he || '' }, rows };
     window.__lbkMem = { at: P.lightBreak.at, img: W.img };
     await lbkKeepImg(W.img);   /* תמיד — גם כשהתמונה היא תכנית הרקע: אם הרקע יוחלף או ייחתך, הסימונים נשארים על ההעתק */
-    W.view = 'res'; W.sug = {}; W.sel = null; W.aiTried = false; save();
+    W.view = 'res'; W.sug = {}; W.sel = null; W.aiTried = false; save(); lbkTabsSync();
     uiToast('🎨 ' + rows.length + ' סוגי ציוד זוהו — ה-AI מתאים להם דגמים מהקטלוג של KO', 6000);
   } catch (e) {
     W.err = e.message === 'NOKEY' ? 'אין מפתח API — צריך ANTHROPIC_API_KEY בשרת' : (e.message || String(e)) + (Date.now() - W.t0 > 200e3 ? ' · הניתוח נמשך יותר מדי — נסה בלי "חיתוכים מוגדלים" או עם Claude Sonnet' : '');
