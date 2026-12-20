@@ -5,6 +5,7 @@
    ההפרדה עצמה (אזורים, שורות ההצעה, ארונות, דוח) ב-app.js (layerApply / impLoad / zonesKeyOf / exportPDF).
    כאן: תפריט ➕ הוסף ותפריט ⚡ פעולות לכל תחום, והאשף של התאורה ושל הווידאו. האשף של הסאונד נשאר src/wizard.js.
    האשפים כאן מורכבים רק מיכולות שכבר קיימות (סריקת תכנית תאורה, ספירה, עמדות, DMX, הצעה, דוח) — בלי לוגיקה חדשה.
+   שלב התכנית של התאורה מציע גם "מתחילים מתמונה" — פירוק הדמיה / צילום לרשימת פנסים (src/lightbreak.js).
    =================================================================================== */
 var DWIZ = null;   /* { disc: 'light' | 'video', step } */
 const DWIZ_STEPS = {
@@ -26,6 +27,7 @@ function addMenuHTML() {
   if (L === 'light') return `
       <button onclick="${X}fxPicker({})">💡 גוף תאורה מהספרייה</button>
       <button onclick="${X}fxReadPlot()" title="תמונת תכנית תאורה של מעצב → סימוני זיהוי → ספירה ובחירת מוצרים">🔎 סריקת תכנית תאורה — פנסים, טראסים, מסכים</button>
+      <button onclick="${X}lbkOpen()" title="הדמיה / צילום במה → רשימת פנסים עם כמויות → בחירת פנסים מהקטלוג → הצעת התאורה">🎨 פירוק תמונה לרשימת פנסים</button>
       <button onclick="${X}fxDetAddMode()">✍ סימון זיהויים ידני על התכנית</button>
       <button onclick="${X}discAddRig()" title="טראס / בר / עמדת תלייה: שם, גובה, צורה ומידה — מצויר על התכנית והפנסים מתפזרים עליו">🏗 טראס / עמדת תלייה</button>` + common;
   if (L === 'video') return `
@@ -55,6 +57,7 @@ function actionsMenuHTML() {
     <button onclick="${X}routeManager()">🛤 מסלולי העברה — תעלות וצינורות (כמה קווים בצינור)</button>`;
   if (L === 'light') return `
     <button onclick="${X}fxReadPlot()">🔎 סריקת תכנית תאורה</button>
+    <button onclick="${X}lbkOpen()">🎨 פירוק תמונה לרשימת פנסים</button>
     ${P.fxDet ? `<button onclick="${X}fxDetWinOpen()">🪟 טבלת הזיהויים</button><button onclick="${X}fxDetToTable()">➡ ספירה ובחירת מוצרים</button>` : ''}
     <button onclick="${X}fxAutoAddress()" title="כתובות DMX לפי עמדת תלייה ומיקום, יוניברס חדש כשנגמרים 512 ערוצים">⚡ מספור DMX אוטומטי</button>
     <button onclick="${X}fxPatchTable()">📋 טבלת פאץ׳ DMX</button>` + common;
@@ -190,7 +193,12 @@ function dwizStepHTML() {
       <button class="${dwizHasPlan() ? 'sec' : 'big'}" onclick="document.getElementById('bgIn').click()">📁 ${dwizHasPlan() ? 'החלף את תכנית הרקע' : 'העלה תכנית (PDF / תמונה)'}</button>
       ${light ? `<div style="font-size:11.5px;font-weight:700;margin:6px 0 4px">איזה מבט זה?</div>
         <div style="display:flex;gap:5px;margin-bottom:8px">${[['front', '🎭 חזית'], ['plan', '🗺 מלמעלה'], ['side', '↔ חתך']].map(([x, l]) => `<button class="sec ${v === x ? 'on' : ''}" style="margin:0;flex:1" onclick="sheetSetView('${x}');dwizRender()">${l}</button>`).join('')}</div>
-        <button class="sec" onclick="sheetAdd()">➕ שרטוט נוסף — למשל תכנית תקרה ליד החזית</button>` : ''}`;
+        <button class="sec" onclick="sheetAdd()">➕ שרטוט נוסף — למשל תכנית תקרה ליד החזית</button>
+        ${typeof lbkPick === 'function' ? `<div style="font-size:11.5px;font-weight:700;margin:10px 0 4px;padding-top:9px;border-top:1px solid #eee">אין שרטוט? מתחילים מתמונה</div>
+        <p class="hint" style="margin-bottom:7px">הדמיה או צילום של הבמה שהלקוח רוצה: התמונה מפורקת לרשימת פנסים, קובעים כמויות, ובוחרים לכל סוג פנס מהקטלוג — ישר להצעת התאורה.</p>
+        <button class="${dwizHasPlan() || P.lightBreak ? 'sec' : 'big'}" onclick="lbkPick()">🎨 העלה תמונה — פירוק לרשימת פנסים</button>
+        ${P.bg ? '<button class="sec" onclick="lbkOpen(\'bg\')" title="תכנית הרקע של הגיליון הזה נשלחת לפירוק; אחר כך אפשר גם להציב את הפנסים עליה">🎨 פרק את תכנית הרקע לרשימת פנסים</button>' : ''}
+        ${P.lightBreak ? '<button class="sec on" onclick="lbkOpen()">📋 הפירוק האחרון — ' + P.lightBreak.rows.length + ' שורות' + (P.lightBreak.offered ? ' · בהצעה ✓' : '') + '</button>' : ''}` : ''}` : ''}`;
   }
   if (k === 'cal') return `<h4>📏 כיול — קנה מידה</h4>
       <p class="hint">${light && typeof sheetIsElevation === 'function' && sheetIsElevation() ? 'בחזית מכיילים לפי מידה ידועה — אורך טראס או גובה שכתוב בשרטוט. מהכיול מחושבים גבהי הפנסים ואורכי הטראסים.' : 'בהעלאה קנה המידה נקרא אוטומטית כשהוא כתוב בתכנית. אם לא נמצא — מכיילים לפי שתי נקודות שהמרחק ביניהן ידוע.'}</p>
@@ -211,7 +219,8 @@ function dwizStepHTML() {
       ${kpi([[fx.length, 'גופים בתכנית'], [unk, 'בלי דגם'], [impDiscStats().light.n, 'שורות בהצעה']])}
       ${nD ? `<button class="big" onclick="fxDetToTable()">➡ לספירה ובחירת מוצרים (${nD} סימונים)</button>` : ''}
       ${P.fxInventory ? `<button class="sec" onclick="fxDetCommit(P.fxInventory.raw, P.fxInventory.view==='front')">📋 הספירה האחרונה — פתח שוב</button>` : ''}
-      ${!nD && !P.fxInventory ? '<p style="font-size:12px;color:#8a8377;margin:0 0 8px">אין סימוני זיהוי — חזור לשלב הזיהוי, או הוסף גופים ישר מהספרייה.</p>' : ''}
+      ${P.lightBreak && typeof lbkOpen === 'function' ? '<button class="sec" onclick="lbkOpen()">🎨 פירוק התמונה — כמויות ובחירת פנסים (' + P.lightBreak.rows.length + ' שורות)</button>' : ''}
+      ${!nD && !P.fxInventory && !P.lightBreak ? '<p style="font-size:12px;color:#8a8377;margin:0 0 8px">אין סימוני זיהוי — חזור לשלב הזיהוי, או הוסף גופים ישר מהספרייה.</p>' : ''}
       <button class="sec" onclick="fxPicker({})">💡 הוסף גוף מהספרייה</button>
       ${unk ? '<p style="font-size:12px;color:#a32222;margin:0">' + unk + ' גופים בלי דגם — בחר גוף בתכנית ושייך לו מוצר בפאנל שלו.</p>' : ''}`; }
   if (k === 'rig') return `<h4>🏗 עמדות תלייה — טראסים וברים</h4>

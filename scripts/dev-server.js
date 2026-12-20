@@ -279,8 +279,8 @@ const readState = async k => { const b = await readCurated(`page_state/${k}.json
 /* שומר-סף: בקשה שלא נענתה תוך 40 שניות מקבלת 503 (הדף לא נתקע), ובקשה איטית מ-3 שניות נרשמת בלוג עם הנתיב — כדי שנראה מה תוקע */
 const guard = handle => (req, res) => {
   const t0 = Date.now(), path0 = (req.url || '').split('?')[0];
-  /* העלאת store עם תמונות — עד 3 דקות; קריאת AI (תכנית + דוגמאות לימוד, "סמן לי אזורים אוטומטית") נמשכת 40–90 שניות ונחתכה ב-503 */
-  const wdMs = req.method === 'POST' && path0 === '/api/ai' ? 240e3 : req.method === 'POST' && (path0 === '/api/store' || path0.startsWith('/api/project/')) ? 180e3 : 40e3;
+  /* העלאת store עם תמונות — עד 3 דקות; קריאת AI (תכנית + דוגמאות לימוד, "סמן לי אזורים אוטומטית") נמשכת 40–90 שניות ונחתכה ב-503; פירוק תמונה לרשימת פנסים נמדד 147 שניות — 285 שניות, מתחת לתקרת 300 של Cloud Run */
+  const wdMs = req.method === 'POST' && path0 === '/api/ai' ? 285e3 : req.method === 'POST' && (path0 === '/api/store' || path0.startsWith('/api/project/')) ? 180e3 : 40e3;
   const wd = setTimeout(() => { if (!res.headersSent) { console.warn('[watchdog] ' + path0 + ' — אין תשובה אחרי ' + wdMs / 1e3 + 's, מחזיר 503'); try { res.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end('{"error":"השרת עסוק — נסה שוב בעוד רגע"}'); } catch {} } }, wdMs);
   res.on('finish', () => { clearTimeout(wd); const ms = Date.now() - t0; if (ms > 3000) console.warn('[slow] ' + path0 + ' ' + (ms / 1000).toFixed(1) + 's'); });
   res.on('close', () => clearTimeout(wd));
@@ -646,8 +646,13 @@ const handleReq = async (req, res) => {
     });
     return;
   }
+  /* output_config לבקשת ה-AI: effort ו/או format (פלט מובנה לפי JSON Schema — בלי כותרת בטא). אותו דבר ב-src/routes/api/ai/+server.js */
+  const aiOutCfg = p => { const oc = {};
+    if (['low', 'medium', 'high', 'xhigh', 'max'].includes(p.effort)) oc.effort = p.effort;
+    if (p.format && p.format.type === 'json_schema' && p.format.schema && typeof p.format.schema === 'object') oc.format = { type: 'json_schema', schema: p.format.schema };
+    return Object.keys(oc).length ? { output_config: oc } : {}; };
   /* פרוקסי ל-Claude API (כמו src/routes/api/ai ב-SvelteKit): המפתח ב-.env בשרת, לעולם לא בדפדפן.
-     GET → { configured } · POST { messages, max_tokens, model? } → /v1/messages. בלי מפתח: 503 והלקוח נופל לבקשת מפתח אישי */
+     GET → { configured } · POST { messages, max_tokens, model?, effort?, format? } → /v1/messages. בלי מפתח: 503 והלקוח נופל לבקשת מפתח אישי */
   if (path === '/api/ai') {
     const key = (process.env.ANTHROPIC_API_KEY || '').trim(), MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5', WS = (process.env.ANTHROPIC_WORKSPACE_ID || '').trim();   /* מפתח ברמת משתמש (sk-ant-usr) דורש anthropic-workspace-id */
     if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify({ configured: !!key, model: MODEL })); return; }
@@ -663,8 +668,8 @@ const handleReq = async (req, res) => {
         const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', ...(WS ? { 'anthropic-workspace-id': WS } : {}) },
           /* המודלים הנוכחיים חושבים כברירת מחדל (adaptive thinking), והחשיבה נספרת בתוך max_tokens: בקשה של 4,000 נגמרה כולה על חשיבה
              וחזרה בלי תשובה (stop_reason max_tokens, רק בלוק thinking). max_tokens שנשלח = מה שהקורא ביקש לתשובה + מרווח לחשיבה.
-             effort (אופציונלי) עובר ב-output_config */
-          body: JSON.stringify({ model: p.model || MODEL, max_tokens: Math.min(Math.max(+p.max_tokens || 2000, 256), 16000) + 12000, messages: p.messages, ...(['low', 'medium', 'high', 'xhigh', 'max'].includes(p.effort) ? { output_config: { effort: p.effort } } : {}) }) });
+             effort (אופציונלי) עובר ב-output_config; format (אופציונלי, json_schema) — פלט מובנה: התשובה היא JSON שתואם לסכמה (פירוק תמונה לרשימת פנסים) */
+          body: JSON.stringify({ model: p.model || MODEL, max_tokens: Math.min(Math.max(+p.max_tokens || 2000, 256), 16000) + 12000, messages: p.messages, ...aiOutCfg(p) }) });
         const j = await r.json();
         if (!r.ok || j.error) return out(r.ok ? 502 : r.status, { error: (j.error && j.error.message) || ('שגיאת API ' + r.status) });
         if (j.stop_reason === 'refusal') return out(502, { error: 'ה-AI סירב לבקשה' });

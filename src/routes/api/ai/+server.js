@@ -1,12 +1,20 @@
 /* פרוקסי ל-Claude API — המפתח יושב ב-.env בשרת ולעולם לא מגיע לדפדפן.
    GET  → האם מוגדר (הלקוח בודק פעם אחת ומחליט אם לבקש מפתח אישי)
-   POST → { messages, max_tokens, model? } מועבר כמות שהוא ל-/v1/messages */
+   POST → { messages, max_tokens, model?, effort?, format? } מועבר ל-/v1/messages (effort / format בתוך output_config) */
 import { json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 
 const MODEL = env.ANTHROPIC_MODEL || 'claude-sonnet-5';
 const MAX_TOKENS = 16000;        /* לתשובה עצמה */
 const THINK_HEADROOM = 12000;   /* המודלים חושבים כברירת מחדל והחשיבה נספרת ב-max_tokens — בלי מרווח התשובה לא מגיעה (כמו ב-scripts/dev-server.js) */
+
+/* output_config: effort ו/או format (פלט מובנה לפי JSON Schema) — כמו aiOutCfg ב-scripts/dev-server.js */
+function outCfg(p) {
+  const oc = {};
+  if (['low', 'medium', 'high', 'xhigh', 'max'].includes(p.effort)) oc.effort = p.effort;
+  if (p.format && p.format.type === 'json_schema' && p.format.schema && typeof p.format.schema === 'object') oc.format = { type: 'json_schema', schema: p.format.schema };
+  return Object.keys(oc).length ? { output_config: oc } : {};
+}
 
 export async function GET() {
   return json({ configured: !!env.ANTHROPIC_API_KEY, model: MODEL });
@@ -28,7 +36,7 @@ export async function POST({ request }) {
         model: p.model || MODEL,
         max_tokens: Math.min(Math.max(+p.max_tokens || 2000, 256), MAX_TOKENS) + THINK_HEADROOM,
         messages: p.messages,
-        ...(['low', 'medium', 'high', 'xhigh', 'max'].includes(p.effort) ? { output_config: { effort: p.effort } } : {})
+        ...outCfg(p)
       })
     });
     const j = await r.json();

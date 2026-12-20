@@ -17683,12 +17683,12 @@ async function aiServerReady() {
   return AI_SRV;
 }
 /* שולח הודעות ל-Claude ומחזיר את גוף התשובה. זורק Error('NOKEY') אם המשתמש ביטל את בקשת המפתח. */
-async function claudeMsg(messages, maxTokens, model) {
+async function claudeMsg(messages, maxTokens, model, opts) {   /* opts: { effort, format } — format = { type:'json_schema', schema } לפלט מובנה */
   const mode = await aiServerReady();
   if (mode === 'srv') {
     const r = await fetch('/api/ai', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ messages, max_tokens: maxTokens, ...(model ? { model } : {}) })
+      body: JSON.stringify({ messages, max_tokens: maxTokens, ...(model ? { model } : {}), ...(opts && opts.effort ? { effort: opts.effort } : {}), ...(opts && opts.format ? { format: opts.format } : {}) })
     });
     const j = await r.json().catch(() => ({ error: 'תשובת שרת לא תקינה' }));
     if (!r.ok || j.error) throw new Error(j.error || 'שגיאת שרת ' + r.status);
@@ -17712,7 +17712,7 @@ async function claudeMsg(messages, maxTokens, model) {
       'anthropic-version': '2023-06-01',
       'anthropic-dangerous-direct-browser-access': 'true'
     },
-    body: JSON.stringify({ model: 'claude-sonnet-5', max_tokens: (+maxTokens || 2000) + 12000, messages })   /* מרווח לחשיבה — ראה scripts/dev-server.js /api/ai */
+    body: JSON.stringify({ model: model || 'claude-sonnet-5', max_tokens: (+maxTokens || 2000) + 12000, messages, ...(opts && (opts.effort || opts.format) ? { output_config: { ...(opts.effort ? { effort: opts.effort } : {}), ...(opts.format ? { format: opts.format } : {}) } } : {}) })   /* מרווח לחשיבה — ראה scripts/dev-server.js /api/ai */
   });
   const j = await res.json();
   if (j.error) {
