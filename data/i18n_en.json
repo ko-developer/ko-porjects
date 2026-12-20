@@ -8162,4 +8162,10 @@
 "פעיל כשלכל שורה מסומנת יש מק\"ט":"Active when every checked row has an SKU",
 "או שביטלת את הסימון שלה":"or its checkmark was removed",
 "לחיצה חוזרת מעדכנת ולא מכפילה":"Clicking again updates instead of duplicating",
-"הצעות לבחירה":"suggestions"}
+"הצעות לבחירה":"suggestions",
+"🖼 התמונה נשמרה בפרויקט עם הסימונים":"🖼 The image was saved in the project with the markings",
+"⏳ טוען את התמונה":"⏳ Loading the image",
+"התמונה של הפירוק הזה לא נשמרה":"The image for this breakdown was not saved",
+"הוא נוצר לפני שהתמונות נשמרו בפרויקט":"It was created before images were saved in the project",
+"טען אותה פעם אחת":"Load it once",
+"מעכשיו היא נשמרת עם כל הסימונים, והרשימה והבחירות נשארות":"From now on it's saved with all the markings, and the list and selections remain"}

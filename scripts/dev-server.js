@@ -101,17 +101,18 @@ async function ensureBuilt(isStudio) {
 /* store "קל" לדפדפן: הכבדים (תמונת רקע, PDF מקורי, היסטוריית גרסאות = ~40MB על 113 פרויקטים) לא נשלחים —
    רק הפרויקט הפתוח מקבל את תמונת הרקע שלו; השאר מסומנים hasBg/hasPdf/versN ונטענים לפי דרישה מ-/api/project/<id>.
    בשמירה (POST) הדפדפן מחזיר את הפרויקטים בלי הכבדים — hydrateStore משלים אותם מהעותק השמור */
-const HEAVY = ['bg', 'bgPdf', 'bgs', 'bgPdfs', 'vers', 'thumb', 'sndImg'];
+const HEAVY = ['bg', 'bgPdf', 'bgs', 'bgPdfs', 'vers', 'thumb', 'sndImg', 'lbImg'];
 const ORD_IDX = new Map();   /* אינדקס ההצעות מה-ERP למנהל הפרויקטים — לפי מי שמחובר */
 /* גרסה = תוכן בלבד: תמונות שנכנסו לצילום גרסה (דפדפן ישן) נמחקות — 30 גרסאות × 5MB תמונות הפילו את השרת בענן */
 function slimVers(p) {
   if (!p || !Array.isArray(p.vers)) return p;
-  for (const v of p.vers) { const x = v && v.d; if (!x || typeof x !== 'object') continue; for (const k of ['bg', 'bgPdf', 'bgs', 'bgPdfs', 'thumb', 'sndImg', 'vers']) if (k in x) delete x[k]; }
+  for (const v of p.vers) { const x = v && v.d; if (!x || typeof x !== 'object') continue; for (const k of ['bg', 'bgPdf', 'bgs', 'bgPdfs', 'thumb', 'sndImg', 'lbImg', 'vers']) if (k in x) delete x[k]; }
   return p;
 }
 function liteStore(st, curId) {
   return { ...st, projects: (st.projects || []).map(p => {
-    const { bg, bgPdf, bgs, bgPdfs, vers, thumb, sndImg, ...rest } = p;
+    const { bg, bgPdf, bgs, bgPdfs, vers, thumb, sndImg, lbImg, ...rest } = p;
+    if (lbImg) { if (p.id === curId) rest.lbImg = lbImg; else rest.hasLb = true; }   /* התמונה של "פירוק תמונה לרשימת פנסים" (תאורה) */
     if (sndImg) { if (p.id === curId) rest.sndImg = sndImg; else rest.hasSnd = true; }   /* צילומי סימולציה מדוח הסאונד */
     if (thumb) rest.hasThumb = true;   /* תמונה ממוזערת של התכנית (לרשימת הפרויקטים) — מוגשת מ-/api/project/<id>/thumb */
     if (bg) { if (p.id === curId) rest.bg = bg; else rest.hasBg = true; }
@@ -127,14 +128,14 @@ function hydrateStore(full, posted) {
   return { ...posted, projects: (posted.projects || []).map(p => {
     /* "~" = ללא שינוי: הערך מהעותק השמור. פרויקט שאין לו עותק שמור — הסימון נמחק (אין מה להשלים) */
     { const old = byId.get(p.id) || null;
-      for (const k of ['bg', 'bgPdf', 'thumb', 'sndImg']) if (p[k] === HV_KEEP) { if (old && old[k] != null) p[k] = old[k]; else delete p[k]; }
+      for (const k of ['bg', 'bgPdf', 'thumb', 'sndImg', 'lbImg']) if (p[k] === HV_KEEP) { if (old && old[k] != null) p[k] = old[k]; else delete p[k]; }
       for (const k of ['bgs', 'bgPdfs']) if (p[k] && typeof p[k] === 'object') for (const [sid, v] of Object.entries(p[k])) if (v === HV_KEEP) { if (old && old[k] && old[k][sid] != null) p[k][sid] = old[k][sid]; else delete p[k][sid]; }
       if (p.vers === HV_KEEP) p.vers = old && old.vers ? old.vers : [];
       /* גרסאות: הדפדפן שולח רק את החדשות שלו — מאחדים עם השמורות (בלי כפילויות, עד 30) */
       if (old && old.vers && old.vers.length && !p._lite) { const seen = new Set((Array.isArray(p.vers) ? p.vers : []).map(v => v.t)); p.vers = [...old.vers.filter(v => !seen.has(v.t)), ...(Array.isArray(p.vers) ? p.vers : [])].sort((a, b) => a.t - b.t).slice(-30); slimVers(p); } }
     if (!p._lite) return p;
     if (!byId.has(p.id)) return null;   /* פרויקט קל שכבר לא קיים בשרת (נמחק מצד אחר) — לא מוחזר לחיים מעותק חלקי */
-    const { _lite, hasBg, hasPdf, hasBgs, hasPdfs, hasThumb, hasSnd, versN, ...q } = p, old = byId.get(p.id) || {};
+    const { _lite, hasBg, hasPdf, hasBgs, hasPdfs, hasThumb, hasSnd, hasLb, versN, ...q } = p, old = byId.get(p.id) || {};
     if (!('bgs' in q) && hasBgs && old.bgs) q.bgs = old.bgs;
     if (!('bgPdfs' in q) && hasPdfs && old.bgPdfs) q.bgPdfs = old.bgPdfs;
     /* מעבר לפרויקט מרובה-תכניות: התמונות עברו ממפתח p.bg למפה p.bgs לפי גיליון.
@@ -150,6 +151,7 @@ function hydrateStore(full, posted) {
       if (Object.keys(q.bgs).length) { delete q.bg; delete q.bgPdf; } else { if (old.bg) q.bg = old.bg; if (old.bgPdf) q.bgPdf = old.bgPdf; }
     }
     if (!('sndImg' in q) && hasSnd && old.sndImg) q.sndImg = old.sndImg;
+    if (!('lbImg' in q) && hasLb && old.lbImg) q.lbImg = old.lbImg;
     if (!('thumb' in q) && hasThumb && old.thumb) q.thumb = old.thumb;
     if (!('bg' in q) && hasBg && old.bg) q.bg = old.bg;              /* לא נשלחה תמונה אבל הייתה — נשארת; בלי hasBg = המשתמש מחק */
     if (!('bgPdf' in q) && hasPdf && old.bgPdf) q.bgPdf = old.bgPdf;

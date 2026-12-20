@@ -297,7 +297,7 @@ function srvSaveFail(code) {
 function liteWire(st) {
   for (const p of st.projects || []) {
     if (!p._lite) continue;
-    for (const [f, flag] of [['bgs', 'hasBgs'], ['bgPdfs', 'hasPdfs'], ['sndImg', 'hasSnd']]) {
+    for (const [f, flag] of [['bgs', 'hasBgs'], ['bgPdfs', 'hasPdfs'], ['sndImg', 'hasSnd'], ['lbImg', 'hasLb']]) {
       if (!p[flag] || Object.prototype.hasOwnProperty.call(p, f)) continue;
       let pending = null;
       const settle = (v, fromFetch) => { const d = Object.getOwnPropertyDescriptor(p, f); if (fromFetch && d && 'value' in d) { if (d.value && typeof d.value === 'object' && v && typeof v === 'object') Object.assign(v, d.value); else return; } Object.defineProperty(p, f, { value: v, writable: true, configurable: true, enumerable: true }); };
@@ -330,7 +330,7 @@ function srvStaleCopy(kind) {
    תמונות הרקע, ה-PDF המקורי, הצילום המוקטן, תמונת דוח הסאונד והגרסאות של כל הפרויקטים שנטענו נשלחו בכל שמירה (כל 400ms) —
    גוף של 40MB חרג ממגבלת 32MB של Cloud Run (קוד 413) והשמירה נכשלה לתמיד. כאן נרשם מה שהשרת כבר מכיר (נטען ממנו, או אושר
    בשמירה קודמת) ובמקומו נשלח "~"; השרת (hydrateStore) משלים מהעותק השמור. מה שחדש או השתנה נשלח במלואו פעם אחת. */
-const HV_KEYS = ['bg', 'bgPdf', 'thumb', 'sndImg'], HV_MAPS = ['bgs', 'bgPdfs'], HV_KEEP = '~';
+const HV_KEYS = ['bg', 'bgPdf', 'thumb', 'sndImg', 'lbImg'], HV_MAPS = ['bgs', 'bgPdfs'], HV_KEEP = '~';
 const SRV_HV = new Map();          /* "pid|key|sub" → חתימת הערך (אורך + התחלה + סוף) */
 const SRV_VERS = new Map();        /* pid → Set של חותמות גרסאות שכבר בשרת */
 const hvSig = v => typeof v === 'string' ? v.length + ':' + v.slice(0, 160) + ':' + v.slice(-160) : '';
@@ -497,7 +497,7 @@ function verSnapshot(force) {
     /* התמונה עצמה (base64) לא משוכפלת — גרסה שומרת רק את התוכן שמשתנה */
     /* גם מפות התמונות של הגיליונות (bgs/bgPdfs), הצילום המוקטן ותמונת דוח הסאונד — גרסה עם 5MB תמונות × 30 גרסאות הפילה את השרת בענן */
     if (typeof impStore === 'function') impStore();
-    const { vers, bg, bgPdf, bgs, bgPdfs, thumb, sndImg, impSaved, ...rest } = P;
+    const { vers, bg, bgPdf, bgs, bgPdfs, thumb, sndImg, lbImg, impSaved, ...rest } = P;
     const snap = JSON.parse(JSON.stringify({ ...rest, impSaved: impSaved || (typeof impItems !== 'undefined' ? impItems : []) }));
     P.vers.push({ t: now, stat, d: snap });
     while (P.vers.length > VER_MAX) P.vers.shift();
@@ -535,7 +535,7 @@ async function verRestore(idx) {
   if (!(await uiConfirm('לשחזר את הגרסה מ' + verTime(v.t) + '?\n' + v.stat.n + ' מוקדים · ' + v.stat.c + ' כבלים · ' + v.stat.i + ' פריטים\n\nהמצב הנוכחי יישמר כגרסה, כך שאפשר לחזור אליו.'))) return;
   verSnapshot(true);
   /* התמונות לא נשמרות בגרסאות — נשארות מהמצב הנוכחי */
-  const keep = { id: P.id, name: P.name, bgs: P.bgs, bgPdfs: P.bgPdfs, thumb: P.thumb, sndImg: P.sndImg, vers: P.vers };
+  const keep = { id: P.id, name: P.name, bgs: P.bgs, bgPdfs: P.bgPdfs, thumb: P.thumb, sndImg: P.sndImg, lbImg: P.lbImg, vers: P.vers };
   const d = JSON.parse(JSON.stringify(v.d));
   Object.keys(P).forEach(k => { if (!(k in keep)) delete P[k]; });
   Object.assign(P, d, keep);

@@ -124,7 +124,7 @@ async function readJsonStore(h) {
 }
 /* גרסאות בלי תמונות: צילומי גרסה ישנים שנשמרו עם תמונות הרקע (5MB × 30) — נחתכים כבר בקריאה, כדי שהזיכרון בענן לא יתפוצץ */
 function slimVers(p) {
-  if (p && Array.isArray(p.vers)) for (const v of p.vers) { const x = v && v.d; if (x && typeof x === 'object') for (const k of ['bg', 'bgPdf', 'bgs', 'bgPdfs', 'thumb', 'sndImg', 'vers']) if (k in x) delete x[k]; }
+  if (p && Array.isArray(p.vers)) for (const v of p.vers) { const x = v && v.d; if (x && typeof x === 'object') for (const k of ['bg', 'bgPdf', 'bgs', 'bgPdfs', 'thumb', 'sndImg', 'lbImg', 'vers']) if (k in x) delete x[k]; }
   return p;
 }
 async function readJsonStoreFresh(h) {

@@ -4,8 +4,9 @@
    כאפשרות להעלאת תמונה שממנה נוכל לקבוע את הכמויות הרצויות ולבחור את הפנסים המתאימים."
    המקור: הכלי העצמאי lighting-breakdown (server.mjs, פרומפט v5 + הסכמה + 4 חיתוכים מוגדלים) — כאן אותו פרומפט ואותה סכמה,
    דרך /api/ai של האפליקציה (claudeMsg עם פלט מובנה), וההכנה של התמונה (הקטנה + חיתוכים) נעשית בדפדפן על canvas.
-   התוצאה נשמרת ב-P.lightBreak (שורות, כמויות, מק"טים). התמונה עצמה לא נשמרת בפרויקט (כבדה): כשהיא תכנית הרקע היא
-   נלקחת מ-P.bg, אחרת היא בזיכרון עד רענון הדף ואז טוענים אותה שוב רק כדי לראות את הסימונים.
+   התוצאה נשמרת ב-P.lightBreak (שורות, כמויות, מק"טים, מסגרות). התמונה נשמרת בפרויקט ב-P.lbImg (אורי: "התמונה חייבת
+   להישמר, כל הסימונים עליה") — JPEG מוקטן ל-2000px, חלק "כבד" כמו sndImg: נשלח לשרת פעם אחת, לא נכנס לגרסאות, ונטען
+   לפי דרישה בפרויקט שאינו הפתוח (hasLb). כשהתמונה היא תכנית הרקע היא נלקחת מ-P.bg ולא נשמרת פעמיים.
    התוצאה מוצגת כטבלה במבנה של "ייבוא פריטים" ב-ERP (אורי, 20.12.2026: "אותו מבנה אצלנו… כולל תמונה של המוצר שסימנת בצבע"):
    שורה לכל סוג ציוד — תמונה חתוכה מההדמיה סביב הפנס שסומן (בצבע השורה), כמות, מה זוהה, בורר מק"ט עם "N הצעות", שם הפריט.
    ההצעות: דגמי KO בלבד (לא דגמי שוק) — קודם לפי ציון (סוג, מילת מפתח בכותרת, עדשות, טווח הספק), ואחרי "הצעת AI"
@@ -252,10 +253,27 @@ function lbkFromFile(f) {
   const fr = new FileReader();
   fr.onload = () => {
     /* רק החלפת התמונה לתצוגת הסימונים של פירוק קיים (אחרי רענון הדף) */
-    if (LBK && LBK.reload && P.lightBreak) { LBK.img = String(fr.result); LBK.reload = false; window.__lbkMem = { at: P.lightBreak.at, img: LBK.img }; lbkRender(); return; }
+    if (LBK && LBK.reload && P.lightBreak) { LBK.img = String(fr.result); LBK.reload = false; window.__lbkMem = { at: P.lightBreak.at, img: LBK.img }; lbkRender();
+      lbkKeepImg(LBK.img).then(ok => { if (ok) { save(); uiToast('🖼 התמונה נשמרה בפרויקט עם הסימונים'); } }); return; }
     lbkStart(String(fr.result), 'file', f.name.replace(/\.[a-z0-9]+$/i, ''));
   };
   fr.readAsDataURL(f);
+}
+/* שומר בפרויקט עותק מוקטן של התמונה שנותחה (עד 2000px, JPEG) — המסגרות יחסיות (0–1) ולכן מתאימות לכל גודל */
+async function lbkKeepImg(url) {
+  const proj = P;
+  try {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
+    proj.lbImg = c.toDataURL('image/jpeg', 0.84); return true;
+  } catch (e) { return false; }
+}
+/* פרויקט שנטען "קל": התמונה מגיעה מהשרת בגישה הראשונה ל-P.lbImg — מחכים לה ומציירים */
+function lbkAwaitImg() {
+  const W = LBK, proj = P; let n = 0; W.imgWait = true;
+  const tick = () => { if (LBK !== W || P !== proj) return; const v = proj.lbImg; if (v) { W.imgWait = false; if (!W.img) { W.img = v; lbkRender(); } return; } if (++n > 60) { W.imgWait = false; lbkRender(); return; } setTimeout(tick, 300); };
+  tick();
 }
 function lbkStart(img, src, name) {
   const B = P.lightBreak;
@@ -267,7 +285,8 @@ function lbkOpen(mode) {
   if (mode === 'bg') { if (!P.bg) { uiToast('אין תכנית רקע — העלה קודם תמונה'); return; } const sh = typeof curSheet === 'function' ? curSheet(P) : null; lbkStart(P.bg, 'bg', (sh && sh.name) || P.name || ''); return; }
   const B = P.lightBreak; if (!B) { lbkPick(); return; }
   const mem = window.__lbkMem && window.__lbkMem.at === B.at ? window.__lbkMem.img : null;
-  LBK = { img: mem || (lbkOnPlan() && P.bg) || null, src: B.src, name: B.name, view: 'res', stage: B.stage || {}, model: B.model, detail: true, sel: null };
+  LBK = { img: mem || (lbkOnPlan() && P.bg) || P.lbImg || null, src: B.src, name: B.name, view: 'res', stage: B.stage || {}, model: B.model, detail: true, sel: null };
+  if (!LBK.img && P.hasLb) lbkAwaitImg();
   lbkWin();
 }
 function lbkClose() { if (LBK && LBK.tick) clearInterval(LBK.tick); LBK = null; const ov = document.getElementById('lbkWin'); if (ov) ov.remove(); const ic = document.getElementById('lbkImgCss'); if (ic) ic.remove(); if (typeof dwizRender === 'function' && typeof DWIZ !== 'undefined' && DWIZ) dwizRender(); }
@@ -481,7 +500,8 @@ function lbkRowHTML(r, i, B) {
       : '<span class="lbkNoSku">אין מק"ט עדיין</span>'}</td></tr>`;
 }
 function lbkPicHTML(B) {
-  if (!LBK.img) return `<div class="lbkEmpty">התמונה לא נשמרת בפרויקט, רק רשימת הפנסים.<br>טען אותה שוב כדי לראות את הסימונים — הרשימה והבחירות נשארות.<br><button data-act="reload">📁 טען את התמונה</button></div>`;
+  if (!LBK.img) return LBK.imgWait ? '<div class="lbkEmpty">⏳ טוען את התמונה…</div>'
+    : `<div class="lbkEmpty">התמונה של הפירוק הזה לא נשמרה (הוא נוצר לפני שהתמונות נשמרו בפרויקט).<br>טען אותה פעם אחת — מעכשיו היא נשמרת עם כל הסימונים, והרשימה והבחירות נשארות.<br><button data-act="reload">📁 טען את התמונה</button></div>`;
   if (!B) return `<div class="lbkStage"><img src="${LBK.img}" alt=""></div>`;
   const W = B.w || 1000, H = B.h || 1000, sel = LBK.sel, fs = Math.max(11, Math.round(W / 70));
   const shapes = B.rows.map((r, i) => { const col = LBK_COL[i % LBK_COL.length], on = sel === r.id, dim = sel && !on;
@@ -519,6 +539,7 @@ async function lbkAnalyze() {
     P.lightBreak = { v: 3, at: new Date().toISOString(), src: W.src, sheet: W.src === 'bg' ? P.curSheet : undefined, bgLen: W.src === 'bg' ? String(W.img).length : undefined, name: W.name, model: W.model, stage, w: prep.w, h: prep.h, sec: (Date.now() - W.t0) / 1000, tok: { in: tin, out: tout }, cost: m ? (tin * m.in + tout * m.out) / 1e6 : 0,
       info: { render_type: d.render_type || '', scale: d.scale_assumption_he || '', summary: d.summary_he || '', notes: d.notes_he || '' }, rows };
     window.__lbkMem = { at: P.lightBreak.at, img: W.img };
+    if (W.src === 'bg') { delete P.lbImg; delete P.hasLb; } else await lbkKeepImg(W.img);   /* תכנית הרקע כבר שמורה ב-P.bg */
     W.view = 'res'; W.sug = {}; W.sel = null; W.aiTried = false; save();
     uiToast('🎨 ' + rows.length + ' סוגי ציוד זוהו — ה-AI מתאים להם דגמים מהקטלוג של KO', 6000);
   } catch (e) {
