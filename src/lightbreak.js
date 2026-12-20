@@ -6,7 +6,9 @@
    דרך /api/ai של האפליקציה (claudeMsg עם פלט מובנה), וההכנה של התמונה (הקטנה + חיתוכים) נעשית בדפדפן על canvas.
    התוצאה נשמרת ב-P.lightBreak (שורות, כמויות, מק"טים, מסגרות). התמונה נשמרת בפרויקט ב-P.lbImg (אורי: "התמונה חייבת
    להישמר, כל הסימונים עליה") — JPEG מוקטן ל-2000px, חלק "כבד" כמו sndImg: נשלח לשרת פעם אחת, לא נכנס לגרסאות, ונטען
-   לפי דרישה בפרויקט שאינו הפתוח (hasLb). כשהתמונה היא תכנית הרקע היא נלקחת מ-P.bg ולא נשמרת פעמיים.
+   לפי דרישה בפרויקט שאינו הפתוח (hasLb). ההעתק נשמר תמיד, גם כשהתמונה היא תכנית הרקע (אם הרקע יוחלף / ייחתך — הסימונים נשארים).
+   תמונה שמועלית לפירוק מוצגת גם על המסך כמו תכנית (אורי, 20.12.2026: "אם העליתי תמונה אני רוצה שתציג אותה — כמו שאתה
+   מציג תכנית"): lbkAsPlan מכניס אותה כרקע של הגיליון הריק הנוכחי, או של גיליון חדש בשמה (מבט חזית), והפירוק נרשם src:'bg'.
    התוצאה מוצגת כטבלה במבנה של "ייבוא פריטים" ב-ERP (אורי, 20.12.2026: "אותו מבנה אצלנו… כולל תמונה של המוצר שסימנת בצבע"):
    שורה לכל סוג ציוד — תמונה חתוכה מההדמיה סביב הפנס שסומן (בצבע השורה), כמות, מה זוהה, בורר מק"ט עם "N הצעות", שם הפריט.
    ההצעות: דגמי KO בלבד (לא דגמי שוק) — קודם לפי ציון (סוג, מילת מפתח בכותרת, עדשות, טווח הספק), ואחרי "הצעת AI"
@@ -255,10 +257,40 @@ function lbkFromFile(f) {
     /* רק החלפת התמונה לתצוגת הסימונים של פירוק קיים (אחרי רענון הדף) */
     if (LBK && LBK.reload && P.lightBreak) { LBK.img = String(fr.result); LBK.reload = false; window.__lbkMem = { at: P.lightBreak.at, img: LBK.img }; lbkRender();
       lbkKeepImg(LBK.img).then(ok => { if (ok) { save(); uiToast('🖼 התמונה נשמרה בפרויקט עם הסימונים'); } }); return; }
-    lbkStart(String(fr.result), 'file', f.name.replace(/\.[a-z0-9]+$/i, ''));
+    const url = String(fr.result), nm = f.name.replace(/\.[a-z0-9]+$/i, '');
+    lbkAsPlan(url, nm).then(ok => { lbkStart(ok ? P.bg : url, ok ? 'bg' : 'file', nm); if (ok) uiToast('🖼 התמונה מוצגת על המסך כתכנית "' + curSheet(P).name + '"', 5000); });
   };
   fr.readAsDataURL(f);
 }
+/* התמונה מוצגת על המסך כמו תכנית: רקע של הגיליון הנוכחי כשהוא ריק, אחרת גיליון חדש בשם התמונה. מחזיר true כשנכנסה */
+function lbkSheetEmpty(sh) { return !!sh && !(P.hasBg || P.hasPdf || P.bg) && !['nodes', 'cables', 'conduits', 'zones', 'zonesLight', 'zonesVideo'].some(k => (sh[k] || []).length); }
+async function lbkAsPlan(url, name) {
+  const proj = P;
+  try {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    if (P !== proj || !im.naturalWidth) return false;
+    const k = Math.min(1, 3000 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
+    const nm = String(name || 'תמונה').slice(0, 40), sh0 = curSheet(P);
+    if (!lbkSheetEmpty(sh0)) sheetAdd(nm, { quiet: true }); else if (name && /^תכנית \d+$/.test(sh0.name || '')) sh0.name = nm;
+    const sh = curSheet(P);
+    P.bg = c.toDataURL('image/jpeg', 0.85); P.bgPdf = undefined; P.hasPdf = false; if (typeof bgSharpReset === 'function') bgSharpReset();
+    P.bgW = fitBgW(c.width, c.height); P.bgOff = bgCenteredOff(P.bgW, Math.round(P.bgW * c.height / c.width)); P.bgOp = 1;   /* צילום / הדמיה — בלי שקיפות */
+    P.calOk = undefined; P.calSrc = ''; P.autoScale = undefined;
+    if (!sh.view) sh.view = 'front';   /* הדמיה / צילום במה = מבט מהקהל: בלי אזורים וכיסוי */
+    render(); setTimeout(() => { if (typeof resetView100 === 'function') resetView100(); }, 100); save();
+    return true;
+  } catch (e) { console.warn('lbkAsPlan', e); return false; }
+}
+/* פירוק קיים שהתמונה שלו עוד לא על המסך → מציגים אותה כתכנית ומקשרים את הפירוק אליה */
+async function lbkShowAsPlan(quiet) {
+  const B = P.lightBreak, W = LBK; if (!B || !W || !W.img) return;
+  if (!(await lbkAsPlan(W.img, B.name))) { if (!quiet) uiToast('התמונה לא נטענה'); return; }
+  B.src = 'bg'; B.sheet = P.curSheet; B.bgLen = String(P.bg).length; if (LBK === W) W.src = 'bg'; save();
+  uiToast('🖼 התמונה מוצגת על המסך כתכנית "' + curSheet(P).name + '"', 5000); if (LBK === W) lbkRender();
+}
+/* הגיליון שעליו מוצגת התמונה של הפירוק (אם יש) */
+function lbkPlanSheet(B) { return B && B.src === 'bg' && B.sheet ? (P.sheets || []).find(sh => sh.id === B.sheet) || null : null; }
 /* שומר בפרויקט עותק מוקטן של התמונה שנותחה (עד 2000px, JPEG) — המסגרות יחסיות (0–1) ולכן מתאימות לכל גודל */
 async function lbkKeepImg(url) {
   const proj = P;
@@ -288,6 +320,8 @@ function lbkOpen(mode) {
   LBK = { img: mem || (lbkOnPlan() && P.bg) || P.lbImg || null, src: B.src, name: B.name, view: 'res', stage: B.stage || {}, model: B.model, detail: true, sel: null };
   if (!LBK.img && P.hasLb) lbkAwaitImg();
   lbkWin();
+  /* פירוק מלפני שהתמונות הוצגו כתכנית, בפרויקט שהתכנית היחידה שלו ריקה — התמונה נכנסת אליה */
+  if (LBK.img && !lbkPlanSheet(B) && (P.sheets || []).length === 1 && lbkSheetEmpty(curSheet(P))) lbkShowAsPlan(true);
 }
 function lbkClose() { if (LBK && LBK.tick) clearInterval(LBK.tick); LBK = null; const ov = document.getElementById('lbkWin'); if (ov) ov.remove(); const ic = document.getElementById('lbkImgCss'); if (ic) ic.remove(); if (typeof dwizRender === 'function' && typeof DWIZ !== 'undefined' && DWIZ) dwizRender(); }
 /* התמונה היא תכנית הרקע של הגיליון הפתוח? רק אז אפשר להציב את הפנסים על התכנית */
@@ -412,6 +446,8 @@ function lbkWin() {
       if (k === 'find' && row) return lbkFind(row.dataset.row);
       if (k === 'top') return lbkUseTop();
       if (k === 'ai') return lbkAiMatch();
+      if (k === 'asplan') return lbkShowAsPlan();
+      if (k === 'goplan') { const B = P.lightBreak, sh = lbkPlanSheet(B); if (sh) { lbkClose(); if (P.curSheet !== sh.id) sheetGo(sh.id); else if (typeof viewToContent === 'function') viewToContent(); } return; }
       if (k === 'zin') return lbkZoomTo((LBK.zoom || 1) * 1.5);
       if (k === 'zout') return lbkZoomTo((LBK.zoom || 1) / 1.5);
       if (k === 'zfit') return lbkZoomTo(1);
@@ -494,6 +530,7 @@ function lbkRender() {
       ${miss ? '<span class="lbkMiss">ל-' + miss + ' שורות מסומנות עדיין אין מק"ט. בחרו מק"ט, או בטלו את סימון השורה.</span>' : ''}
       <button data-act="again" title="ניתוח חדש של אותה תמונה — עם מידות, הערות או מודל אחר">🔄 נתח מחדש</button>
       <button data-act="new">📁 תמונה אחרת</button>
+      ${!LBK.img ? '' : lbkPlanSheet(B) ? '<button data-act="goplan" title="סוגר את החלון ומציג את התמונה על המסך, בתכנית שלה">🗺 הצג את התמונה בתכנית</button>' : '<button data-act="asplan" title="התמונה נכנסת כתכנית רקע — בתכנית הריקה הנוכחית, או בתכנית חדשה בשמה">🗺 הצג את התמונה כתכנית</button>'}
       ${lbkOnPlan() && !B.placed ? '<button class="go2" data-act="place" ' + (miss ? 'disabled' : '') + ' title="כל פנס מוצב על התכנית במקום שסומן בתמונה, והשורות נכנסות להצעת התאורה">📍 הצב על התכנית + הצעה</button>' : ''}
       <button class="go" data-act="offer" ${miss || (!nOk && !B.offered) ? 'disabled' : ''}>${B.offered ? '🔄 עדכן את הצעת התאורה (' + nOk + ')' : '🧾 הוספת ' + nOk + ' פריטים להצעה'}</button>
       ${B.offered ? '<button data-act="table">🧾 פתח את טבלת ההצעה</button>' : ''}</div>` : ''}`;
@@ -668,7 +705,7 @@ async function lbkAnalyze() {
     P.lightBreak = { v: 3, at: new Date().toISOString(), src: W.src, sheet: W.src === 'bg' ? P.curSheet : undefined, bgLen: W.src === 'bg' ? String(W.img).length : undefined, name: W.name, model: W.model, stage, w: prep.w, h: prep.h, sec: (Date.now() - W.t0) / 1000, tok: { in: tin, out: tout }, cost: m ? (tin * m.in + tout * m.out) / 1e6 : 0,
       info: { render_type: d.render_type || '', scale: d.scale_assumption_he || '', summary: d.summary_he || '', notes: d.notes_he || '' }, rows };
     window.__lbkMem = { at: P.lightBreak.at, img: W.img };
-    if (W.src === 'bg') { delete P.lbImg; delete P.hasLb; } else await lbkKeepImg(W.img);   /* תכנית הרקע כבר שמורה ב-P.bg */
+    await lbkKeepImg(W.img);   /* תמיד — גם כשהתמונה היא תכנית הרקע: אם הרקע יוחלף או ייחתך, הסימונים נשארים על ההעתק */
     W.view = 'res'; W.sug = {}; W.sel = null; W.aiTried = false; save();
     uiToast('🎨 ' + rows.length + ' סוגי ציוד זוהו — ה-AI מתאים להם דגמים מהקטלוג של KO', 6000);
   } catch (e) {
