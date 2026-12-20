@@ -298,13 +298,34 @@ function lbkWin() {
   if (!document.getElementById('lbkCss')) {
     const st = document.createElement('style'); st.id = 'lbkCss';
     st.textContent = `
-      #lbkWin .lbkBox{max-width:1280px!important;width:97%!important;height:92vh;padding:0!important;display:flex;flex-direction:column;overflow:hidden}
+      #lbkWin .lbkBox{max-width:min(1800px,98vw)!important;width:98%!important;height:94vh;padding:0!important;display:flex;flex-direction:column;overflow:hidden}
       #lbkWin .lbkHd{display:flex;align-items:center;gap:8px;padding:11px 14px;background:linear-gradient(135deg,#1a1e28,#2d3444);color:#fff}
       #lbkWin .lbkHd b{flex:1;font-size:15px}
       #lbkWin .lbkHd button{background:transparent;border:none;color:#fff;font-size:16px;cursor:pointer}
       #lbkWin .lbkCols{flex:1;min-height:0;display:flex;gap:0}
       #lbkWin .lbkList{flex:0 0 520px;max-width:54%;overflow-y:auto;padding:12px 14px;border-inline-end:1px solid #ece8df}
-      #lbkWin .lbkPic{flex:1;min-width:0;overflow:auto;padding:12px;background:#15181f;direction:ltr}
+      #lbkWin .lbkPic{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:#15181f;direction:ltr}
+      #lbkWin .lbkView{flex:1;min-height:0;overflow:auto;padding:12px;position:relative;cursor:grab}
+      #lbkWin .lbkView.pan{cursor:grabbing}
+      #lbkWin .lbkView.mark{cursor:crosshair}
+      #lbkWin .lbkView.mark [data-box]{cursor:crosshair!important}
+      #lbkWin .lbkTools{flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 10px;background:#1f232d;direction:rtl}
+      #lbkWin .lbkTools button{padding:6px 10px;border-radius:8px;border:1px solid #3a4050;background:#2a2f3b;color:#fff;cursor:pointer;font-size:12.5px;font-weight:700}
+      #lbkWin .lbkTools button:hover{background:#353b49}
+      #lbkWin .lbkTools button.on{background:#f5a623;border-color:#f5a623;color:#1a1e28}
+      #lbkWin .lbkTools [data-zl]{min-width:44px;text-align:center;color:#cfd3dc;font-size:12px;font-weight:700;direction:ltr}
+      #lbkWin .lbkTools i{flex:1;min-width:10px;font-style:normal;font-size:11px;color:#8f96a6;text-align:end}
+      #lbkWin .lbkAsk{flex:none;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px 10px;background:#fff7e0;border-bottom:2px solid #f5a623;direction:rtl;font-size:12.5px}
+      #lbkWin .lbkAsk select{flex:1;min-width:170px;padding:7px 6px;border:1px solid #cfc9bb;border-radius:8px;font-size:12.5px}
+      #lbkWin .lbkAsk button{padding:7px 12px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer;font-size:12.5px;font-weight:700}
+      #lbkWin .lbkAsk button.go{background:#0f6e56;color:#fff;border:none}
+      #lbkWin .lbkCard{flex:none;max-height:42%;overflow:auto;background:#fff;direction:rtl;border-top:3px solid #534ab7}
+      #lbkWin .lbkCard .lbkNav{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#f4f2ec;font-size:12.5px}
+      #lbkWin .lbkCard .lbkNav b{flex:1}
+      #lbkWin .lbkCard .lbkNav button{padding:5px 10px;border-radius:8px;border:1px solid #d9d4c8;background:#fff;cursor:pointer;font-size:12.5px;font-weight:700}
+      #lbkWin .lbkCard .lbkT td{border-top:none}
+      #lbkWin .lbkDraft{position:absolute;border:2px dashed #fff;outline:1px solid #000;background:rgba(245,166,35,.25);pointer-events:none;box-sizing:border-box}
+      #lbkWin .lbkTh.pic{cursor:zoom-in}
       #lbkWin .lbkFt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid #ece8df;background:#faf8f4}
       #lbkWin .lbkFt b{flex:1;font-size:13.5px;min-width:180px}
       #lbkWin .lbkFt button{padding:8px 12px;border-radius:9px;border:1px solid #ddd;background:#fff;cursor:pointer;font-size:12.5px}
@@ -319,7 +340,9 @@ function lbkWin() {
       #lbkWin button.big[disabled]{opacity:.6;cursor:wait}
       #lbkWin .lbkSum{background:#f7f5f0;border-radius:10px;padding:9px 11px;font-size:12px;line-height:1.55;margin-bottom:10px}
       #lbkWin .lbkCols.res .lbkList{flex:1 1 auto;max-width:none}
-      #lbkWin .lbkCols.res .lbkPic{flex:0 0 32%;max-width:460px}
+      #lbkWin .lbkCols.res .lbkPic{flex:0 0 46%}
+      #lbkWin .lbkCols.res.big .lbkList{display:none}
+      #lbkWin .lbkCols.res.big .lbkPic{flex:1 1 auto}
       #lbkWin details.lbkSum summary{cursor:pointer;font-weight:700}
       #lbkWin details.lbkSum summary span{font-weight:400;color:#8a8377;font-size:10.5px}
       #lbkWin .lbkBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px}
@@ -357,20 +380,24 @@ function lbkWin() {
       #lbkWin .lbkProd{display:flex;align-items:center;gap:5px;min-width:190px}
       #lbkWin .lbkProd select{flex:1;min-width:0;width:100%;padding:7px 5px;border:1px solid #cfc9bb;border-radius:7px;font-size:11.5px}
       #lbkWin .lbkProd button{flex:none;padding:4px 8px;border-radius:7px;border:1px solid #ddd;background:#faf8f4;cursor:pointer}
-      #lbkWin .lbkStage{position:relative;line-height:0;max-width:100%}
+      #lbkWin .lbkStage{position:relative;line-height:0;margin:0 auto;user-select:none}
+      #lbkWin .lbkStage img{pointer-events:none}
       #lbkWin .lbkStage img{width:100%;display:block;border-radius:8px}
       #lbkWin .lbkStage svg{position:absolute;inset:0;width:100%;height:100%}
       #lbkWin .lbkEmpty{color:#cfd3dc;font-size:13px;line-height:1.7;text-align:center;padding:60px 20px;direction:rtl}
       #lbkWin .lbkEmpty button{margin-top:10px;padding:9px 14px;border-radius:9px;border:none;background:#534ab7;color:#fff;font-weight:700;cursor:pointer}
-      @media (max-width:1250px){#lbkWin .lbkCols.res{flex-direction:column;overflow-y:auto}#lbkWin .lbkCols.res .lbkPic{order:-1}#lbkWin .lbkCols.res .lbkList{flex:none;overflow:visible;border:none}#lbkWin .lbkCols.res .lbkPic{flex:none;max-width:none;overflow:visible;text-align:center}#lbkWin .lbkCols.res .lbkStage{display:inline-block;max-width:min(100%,560px)}}
-      @media (max-width:900px){#lbkWin .lbkCols{flex-direction:column;overflow-y:auto}#lbkWin .lbkPic{order:-1}#lbkWin .lbkList{flex:none;max-width:none;overflow:visible;border:none}#lbkWin .lbkPic{flex:none;overflow:visible}}`;
+      @media (max-width:1100px){#lbkWin .lbkCols.res{flex-direction:column;overflow-y:auto}#lbkWin .lbkCols.res .lbkPic{order:-1;flex:none;height:62vh}#lbkWin .lbkCols.res.big .lbkPic{height:auto;flex:1 1 auto}#lbkWin .lbkCols.res .lbkList{flex:none;overflow:visible;border:none}}
+      @media (max-width:900px){#lbkWin .lbkCols{flex-direction:column;overflow-y:auto}#lbkWin .lbkPic{order:-1;flex:none}#lbkWin .lbkList{flex:none;max-width:none;overflow:visible;border:none}#lbkWin .lbkCols:not(.res) .lbkView{overflow:visible}}`;
     document.head.appendChild(st);
   }
   const ov = uiModal(''); ov.id = 'lbkWin'; ov.firstElementChild.className = 'lbkBox';
   /* האזנה אחת לכל החלון — השורות נבנות מחדש בכל רינדור */
   ov.addEventListener('click', e => {
-    const a = e.target.closest('[data-act]'), row = e.target.closest('[data-row]'), bx = e.target.closest('[data-box]');
+    const a = e.target.closest('[data-act]'), row = e.target.closest('[data-row]'), bx = e.target.closest('[data-box]'), del = e.target.closest('[data-delbox]'), th = e.target.closest('.lbkTh.pic');
+    if (LBK.noClick) { LBK.noClick = false; if (e.target.closest('.lbkView')) return; }   /* סוף גרירה (הזזה / מסגרת) — לא לחיצה */
+    if (del) { const [rid, bi] = del.dataset.delbox.split('|'); return lbkBoxDel(rid, +bi); }
     if (bx) { lbkSelect(bx.dataset.box, true); return; }
+    if (th && row) return lbkFocus(row.dataset.row);
     if (a) { const k = a.dataset.act;
       if (k === 'x') return lbkClose();
       if (k === 'go') return lbkAnalyze();
@@ -385,6 +412,16 @@ function lbkWin() {
       if (k === 'find' && row) return lbkFind(row.dataset.row);
       if (k === 'top') return lbkUseTop();
       if (k === 'ai') return lbkAiMatch();
+      if (k === 'zin') return lbkZoomTo((LBK.zoom || 1) * 1.5);
+      if (k === 'zout') return lbkZoomTo((LBK.zoom || 1) / 1.5);
+      if (k === 'zfit') return lbkZoomTo(1);
+      if (k === 'big') { LBK.big = !LBK.big; return lbkRender(); }
+      if (k === 'mark') { LBK.mark = !LBK.mark; LBK.draft = null; return lbkRender(); }
+      if (k === 'dok') return lbkDraftOk();
+      if (k === 'dno') { LBK.draft = null; return lbkRender(); }
+      if (k === 'prev') return lbkStep(-1);
+      if (k === 'next') return lbkStep(1);
+      if (k === 'dsel') return;
       if (k === 'on' || k === 'qty' || k === 'sku') return; }
     if (row && !e.target.closest('input,select,button,a')) lbkSelect(row.dataset.row);
   });
@@ -396,10 +433,30 @@ function lbkWin() {
     if (a === 'qty' && row) lbkRender();
     if (a === 'sku' && row) { const r = lbkRow(row.dataset.row); if (r) { r.sku = e.target.value || null; r.auto = false; lbkDirty(); lbkRender(); } }
     if (a === 'model') LBK.model = e.target.value;
+    if (a === 'dsel') LBK.dsel = e.target.value;
     if (a === 'detail') LBK.detail = e.target.checked; });
   /* גרירת תמונה חדשה אל החלון */
   ov.addEventListener('dragover', e => { e.preventDefault(); });
   ov.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) lbkFromFile(f); });
+  /* התמונה: גלגלת = הגדלה סביב הסמן · גרירה = הזזה · במצב סימון גרירה = מסגרת חדשה · לחיצה כפולה = הגדלה */
+  ov.addEventListener('wheel', e => { const v = e.target.closest && e.target.closest('.lbkView'); if (!v || !LBK || LBK.view !== 'res' || !P.lightBreak) return;
+    e.preventDefault(); const vr = v.getBoundingClientRect(); lbkZoomTo((LBK.zoom || 1) * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - vr.left, e.clientY - vr.top); }, { passive: false });
+  ov.addEventListener('dblclick', e => { const v = e.target.closest('.lbkView'); if (!v || !LBK || LBK.view !== 'res' || LBK.mark || !P.lightBreak) return;
+    const vr = v.getBoundingClientRect(); lbkZoomTo((LBK.zoom || 1) * 2, e.clientX - vr.left, e.clientY - vr.top); });
+  ov.addEventListener('pointerdown', e => { const v = e.target.closest('.lbkView'); if (!v || e.button !== 0 || !LBK || LBK.view !== 'res' || !P.lightBreak || e.target.closest('[data-delbox]')) return;
+    const st = v.querySelector('.lbkStage'); if (!st) return; const W = LBK, x0 = e.clientX, y0 = e.clientY, sl = v.scrollLeft, tp = v.scrollTop; let moved = false, dr = null;
+    const norm = ev => { const r = st.getBoundingClientRect(); return [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))]; }, p0 = norm(e);
+    const mv = ev => { if (LBK !== W) return up(ev); if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return; moved = true;
+      if (W.mark) { const p1 = norm(ev); if (!dr) { dr = document.createElement('div'); dr.className = 'lbkDraft'; st.appendChild(dr); }
+        dr.__b = { x1: Math.min(p0[0], p1[0]), y1: Math.min(p0[1], p1[1]), x2: Math.max(p0[0], p1[0]), y2: Math.max(p0[1], p1[1]) };
+        dr.style.cssText = 'left:' + dr.__b.x1 * 100 + '%;top:' + dr.__b.y1 * 100 + '%;width:' + (dr.__b.x2 - dr.__b.x1) * 100 + '%;height:' + (dr.__b.y2 - dr.__b.y1) * 100 + '%'; }
+      else { v.classList.add('pan'); v.scrollLeft = sl - (ev.clientX - x0); v.scrollTop = tp - (ev.clientY - y0); } };
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); v.classList.remove('pan'); if (!moved || LBK !== W) return;
+      W.noClick = true; setTimeout(() => { W.noClick = false; }, 50);
+      if (dr) { const b = dr.__b, r = st.getBoundingClientRect(); dr.remove(); if (b && (b.x2 - b.x1) * r.width >= 6 && (b.y2 - b.y1) * r.height >= 6) { W.draft = b; if (W.sel) W.dsel = 'r:' + W.sel; lbkRender(); } } };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); e.preventDefault(); });
+  if (!window.__lbkRz) { window.__lbkRz = true; window.addEventListener('resize', () => { if (LBK) lbkPicFit(); });
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && LBK && document.getElementById('lbkWin') && (LBK.draft || LBK.mark) && !document.querySelector('.uiDlgOv:not(#lbkWin)')) { e.stopPropagation(); if (LBK.draft) LBK.draft = null; else LBK.mark = false; lbkRender(); } }, true); }
   lbkRender();
 }
 function lbkRow(id) { const B = P.lightBreak; return B ? B.rows.find(r => r.id === id) : null; }
@@ -429,9 +486,10 @@ function lbkRender() {
   let ic = document.getElementById('lbkImgCss'); if (!ic) { ic = document.createElement('style'); ic.id = 'lbkImgCss'; document.head.appendChild(ic); }
   if (ic.__img !== LBK.img) { ic.__img = LBK.img; ic.textContent = LBK.img ? '#lbkWin .lbkTh{background-image:url("' + LBK.img + '")}' : ''; }
   const sc = box.querySelector('.lbkList'), top = sc ? sc.scrollTop : 0, cl = box.querySelector('.lbkCols'), top2 = cl ? cl.scrollTop : 0;   /* בחלון צר הגלילה היא של .lbkCols */
+  const vw0 = box.querySelector('.lbkView'), vsl = vw0 ? vw0.scrollLeft : 0, vst = vw0 ? vw0.scrollTop : 0;
   const need = res ? lbkNeed(B).filter(r => !(r.placedN > 0)) : [], miss = need.filter(r => !r.sku).length, nOk = need.length - miss;
   box.innerHTML = `<div class="lbkHd"><b>🎨 פירוק תמונה לרשימת פנסים${LBK.name ? ' — ' + esc(String(LBK.name).slice(0, 40)) : ''}</b><button data-act="x" title="סגור">✕</button></div>
-    <div class="lbkCols ${res ? 'res' : ''}"><div class="lbkList">${res ? lbkResHTML(B) : lbkFormHTML()}</div><div class="lbkPic">${lbkPicHTML(res ? B : null)}</div></div>
+    <div class="lbkCols ${res ? 'res' : ''} ${res && LBK.big && LBK.img ? 'big' : ''}"><div class="lbkList">${res ? lbkResHTML(B) : lbkFormHTML()}</div><div class="lbkPic">${lbkPicHTML(res ? B : null)}</div></div>
     ${res ? `<div class="lbkFt"><b data-tot>${lbkTotalsText()}</b>
       ${miss ? '<span class="lbkMiss">ל-' + miss + ' שורות מסומנות עדיין אין מק"ט. בחרו מק"ט, או בטלו את סימון השורה.</span>' : ''}
       <button data-act="again" title="ניתוח חדש של אותה תמונה — עם מידות, הערות או מודל אחר">🔄 נתח מחדש</button>
@@ -441,6 +499,7 @@ function lbkRender() {
       ${B.offered ? '<button data-act="table">🧾 פתח את טבלת ההצעה</button>' : ''}</div>` : ''}`;
   const sc2 = box.querySelector('.lbkList'); if (sc2) sc2.scrollTop = top;
   const cl2 = box.querySelector('.lbkCols'); if (cl2) cl2.scrollTop = top2;
+  lbkPicFit(); const vw2 = box.querySelector('.lbkView'); if (vw2) { vw2.scrollLeft = vsl; vw2.scrollTop = vst; }
 }
 function lbkFormHTML() {
   const B = P.lightBreak, S = LBK.stage || {};
@@ -502,14 +561,84 @@ function lbkRowHTML(r, i, B) {
 function lbkPicHTML(B) {
   if (!LBK.img) return LBK.imgWait ? '<div class="lbkEmpty">⏳ טוען את התמונה…</div>'
     : `<div class="lbkEmpty">התמונה של הפירוק הזה לא נשמרה (הוא נוצר לפני שהתמונות נשמרו בפרויקט).<br>טען אותה פעם אחת — מעכשיו היא נשמרת עם כל הסימונים, והרשימה והבחירות נשארות.<br><button data-act="reload">📁 טען את התמונה</button></div>`;
-  if (!B) return `<div class="lbkStage"><img src="${LBK.img}" alt=""></div>`;
-  const W = B.w || 1000, H = B.h || 1000, sel = LBK.sel, fs = Math.max(11, Math.round(W / 70));
-  const shapes = B.rows.map((r, i) => { const col = LBK_COL[i % LBK_COL.length], on = sel === r.id, dim = sel && !on;
-    return r.boxes.map(b => { const x = b.x1 * W, y = b.y1 * H, w = Math.max(2, (b.x2 - b.x1) * W), h = Math.max(2, (b.y2 - b.y1) * H);
-      const st = `fill="${col}" fill-opacity="${on ? 0.28 : 0.06}" stroke="${col}" stroke-width="${on ? 3.2 : 1.8}" ${r.on ? '' : 'stroke-dasharray="6 5"'} opacity="${dim ? 0.25 : 1}" vector-effect="non-scaling-stroke" style="cursor:pointer" data-box="${r.id}"`;
+  if (!B) return `<div class="lbkView"><div class="lbkStage" style="max-width:100%"><img src="${LBK.img}" alt="" style="width:100%"></div></div>`;
+  const W = B.w || 1000, H = B.h || 1000, si = LBK.sel ? B.rows.findIndex(r => r.id === LBK.sel) : -1, sr = si >= 0 ? B.rows[si] : null;
+  const tools = `<div class="lbkTools"><button data-act="zout" title="הקטן" style="font-size:16px;line-height:1;padding:4px 11px">−</button><span data-zl>100%</span><button data-act="zin" title="הגדל" style="font-size:16px;line-height:1;padding:4px 11px">+</button>
+      <button data-act="zfit" title="חזרה לתמונה המלאה">⤢ כל התמונה</button>
+      <button data-act="mark" class="${LBK.mark ? 'on' : ''}" title="גרור מסגרת סביב פנס בתמונה — היא מתווספת לשורה שתבחר, או פותחת שורה חדשה">🖍 סמן מוצר</button>
+      <button data-act="big" title="${LBK.big ? 'חזרה לטבלה ולתמונה זו לצד זו' : 'התמונה על כל החלון; השורה של הפנס שנבחר מוצגת מתחתיה'}">${LBK.big ? '↩ חזרה לטבלה' : '⛶ תמונה גדולה'}</button>
+      <i>${LBK.mark ? 'גרור מסגרת סביב הפנס · ✕ מוחק סימון של השורה הנבחרת · Esc לסיום' : 'גלגלת = הגדלה · גרירה = הזזה · לחיצה על סימון = השורה שלו'}</i></div>`;
+  let ask = '';
+  if (LBK.draft) { const cats = Object.keys(LBK_CAT).filter(k => !LBK_CAT[k].none && k !== 'manual'), dv = LBK.dsel && (LBK_CAT[LBK.dsel.slice(2)] || B.rows.some(r => 'r:' + r.id === LBK.dsel)) ? LBK.dsel : sr ? 'r:' + sr.id : 'c:' + cats[0], o = (v, t) => `<option value="${v}" ${dv === v ? 'selected' : ''}>${t}</option>`;
+    ask = `<div class="lbkAsk"><b>🖍 מה יש במסגרת שסימנת?</b><select data-act="dsel">${B.rows.length ? '<option disabled>— פנס של שורה קיימת —</option>' : ''}${B.rows.map((r, i) => o('r:' + r.id, (i + 1) + ' · ' + esc(String(r.he || r.en || '').slice(0, 60)))).join('')}
+      <option disabled>— מוצר חדש, שורה חדשה —</option>${cats.map(k => o('c:' + k, '🆕 ' + LBK_CAT[k].l)).join('')}</select>
+      <button class="go" data-act="dok">✓ הוסף את הסימון</button><button data-act="dno">ביטול</button></div>`; }
+  const card = !LBK.big ? '' : `<div class="lbkCard"><div class="lbkNav"><b>${sr ? 'שורה ' + (si + 1) + ' מתוך ' + B.rows.length : 'לחץ על סימון בתמונה — השורה שלו תוצג כאן, עם בחירת המוצר'}</b><button data-act="prev">→ הקודמת</button><button data-act="next">הבאה ←</button></div>
+      ${sr ? '<table class="lbkT"><tbody>' + lbkRowHTML(sr, si, B) + '</tbody></table>' : ''}</div>`;
+  return `${tools}${ask}<div class="lbkView ${LBK.mark ? 'mark' : ''}"><div class="lbkStage"><img src="${LBK.img}" alt="" style="width:100%"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lbkShapes(B)}</svg></div></div>${card}`;
+}
+/* הסימונים שעל התמונה. גודל המספר וה-✕ מתכווץ כשמגדילים, כדי שלא יכסו את הפנס */
+function lbkShapes(B) {
+  const W = B.w || 1000, H = B.h || 1000, sel = LBK.sel, z = LBK.zoom || 1, fs = Math.max(9, Math.round(W / 70)) / Math.pow(z, 0.9), d = LBK.draft;
+  return B.rows.map((r, i) => { const col = LBK_COL[i % LBK_COL.length], on = sel === r.id, dim = sel && !on;
+    return r.boxes.map((b, bi) => { const x = b.x1 * W, y = b.y1 * H, w = Math.max(2, (b.x2 - b.x1) * W), h = Math.max(2, (b.y2 - b.y1) * H);
+      const st = `fill="${col}" fill-opacity="${on ? 0.22 : 0.05}" stroke="${col}" stroke-width="${on ? 3.2 : 1.8}" ${r.on ? '' : 'stroke-dasharray="6 5"'} opacity="${dim ? 0.3 : 1}" vector-effect="non-scaling-stroke" style="cursor:pointer" data-box="${r.id}"`;
       return (r.ellipse ? `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" ${st}/>` : `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" ${st}/>`)
-        + (on ? `<g pointer-events="none"><rect x="${x}" y="${Math.max(0, y - fs * 1.25)}" width="${fs * (String(i + 1).length * 0.62 + 0.7)}" height="${fs * 1.2}" fill="${col}"/><text x="${x + fs * 0.3}" y="${Math.max(0, y - fs * 1.25) + fs * 0.95}" font-size="${fs}" font-weight="700" fill="#fff" font-family="sans-serif">${i + 1}</text></g>` : ''); }).join(''); }).join('');
-  return `<div class="lbkStage"><img src="${LBK.img}" alt=""><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${shapes}</svg></div>`;
+        + (on ? `<g pointer-events="none"><rect x="${x}" y="${Math.max(0, y - fs * 1.25)}" width="${fs * (String(i + 1).length * 0.62 + 0.7)}" height="${fs * 1.2}" fill="${col}"/><text x="${x + fs * 0.3}" y="${Math.max(0, y - fs * 1.25) + fs * 0.95}" font-size="${fs}" font-weight="700" fill="#fff" font-family="sans-serif">${i + 1}</text></g>` : '')
+        + (on && LBK.mark ? `<g data-delbox="${r.id}|${bi}" style="cursor:pointer"><title>מחק את הסימון הזה</title><circle cx="${x + w}" cy="${y}" r="${fs * 0.75}" fill="#a32222" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/><text x="${x + w}" y="${y + fs * 0.36}" font-size="${fs}" font-weight="700" fill="#fff" text-anchor="middle" font-family="sans-serif" pointer-events="none">✕</text></g>` : ''); }).join(''); }).join('')
+    + (d ? `<rect x="${d.x1 * W}" y="${d.y1 * H}" width="${(d.x2 - d.x1) * W}" height="${(d.y2 - d.y1) * H}" fill="#f5a623" fill-opacity=".25" stroke="#fff" stroke-width="2.5" stroke-dasharray="7 5" vector-effect="non-scaling-stroke" pointer-events="none"/>` : '');
+}
+/* רוחב התמונה: בהגדלה 1 כולה נכנסת באזור התצוגה; מעבר לזה גוללים / גוררים */
+function lbkPicFit() {
+  const v = document.querySelector('#lbkWin .lbkView'), st = v && v.querySelector('.lbkStage'), B = P.lightBreak; if (!st || !LBK || !B || LBK.view !== 'res') return;
+  const z = LBK.zoom || 1, vw = Math.max(80, v.offsetWidth - 26), vh = Math.max(80, v.offsetHeight - 26), stacked = v.offsetHeight < 120;
+  st.style.width = Math.round((stacked ? vw : Math.min(vw, vh * (B.w || 1) / (B.h || 1))) * z) + 'px';
+  const zl = document.querySelector('#lbkWin [data-zl]'); if (zl) zl.textContent = Math.round(z * 100) + '%';
+}
+/* הגדלה סביב נקודה באזור התצוגה (ברירת מחדל: המרכז) — בלי לצייר מחדש את החלון */
+function lbkZoomTo(z, px, py) {
+  const v = document.querySelector('#lbkWin .lbkView'), st = v && v.querySelector('.lbkStage'), B = P.lightBreak; if (!st || !LBK || !B) return;
+  z = Math.min(10, Math.max(1, z)); if (px == null) { px = v.clientWidth / 2; py = v.clientHeight / 2; }
+  const vr = v.getBoundingClientRect(), r = st.getBoundingClientRect(), u = (vr.left + px - r.left) / r.width, w = (vr.top + py - r.top) / r.height;
+  LBK.zoom = z; lbkPicFit();
+  const r2 = st.getBoundingClientRect(); v.scrollLeft += r2.left + u * r2.width - (vr.left + px); v.scrollTop += r2.top + w * r2.height - (vr.top + py);
+  const sv = st.querySelector('svg'); if (sv) sv.innerHTML = lbkShapes(B);
+}
+/* לחיצה על התמונה הקטנה של שורה: בוחרים את השורה ומגדילים את התמונה על הפנס שלה; לחיצה נוספת = הפנס הבא של אותה שורה */
+function lbkFocus(id, keep) {
+  const B = P.lightBreak, r = lbkRow(id); if (!r || !B) return;
+  if (!r.boxes.length || !LBK.img) { LBK.sel = id; LBK.fi = 0; return lbkRender(); }
+  const ar = b => (b.x2 - b.x1) * (b.y2 - b.y1), ord = r.boxes.map((b, i) => i).sort((a, c) => ar(r.boxes[c]) - ar(r.boxes[a]));
+  LBK.fi = LBK.sel === id && LBK.fi != null && !keep ? (LBK.fi + 1) % ord.length : 0; LBK.sel = id; lbkRender();
+  const v = document.querySelector('#lbkWin .lbkView'), st = v && v.querySelector('.lbkStage'); if (!st) return;
+  const b = r.boxes[ord[LBK.fi]], fw = st.offsetWidth / (LBK.zoom || 1), fh = fw * (B.h || 1) / (B.w || 1);
+  LBK.zoom = Math.min(5, Math.max(1.6, Math.min(v.clientWidth * 0.22 / Math.max(1, (b.x2 - b.x1) * fw), v.clientHeight * 0.22 / Math.max(1, (b.y2 - b.y1) * fh)))); lbkPicFit();
+  v.scrollLeft = st.offsetLeft + (b.x1 + b.x2) / 2 * st.offsetWidth - v.clientWidth / 2; v.scrollTop = st.offsetTop + (b.y1 + b.y2) / 2 * st.offsetHeight - v.clientHeight / 2;
+  const sv = st.querySelector('svg'); if (sv) sv.innerHTML = lbkShapes(B);
+}
+function lbkStep(d) {
+  const B = P.lightBreak; if (!B || !B.rows.length) return; const i = B.rows.findIndex(r => r.id === LBK.sel), n = B.rows.length;
+  LBK.fi = null; lbkFocus(B.rows[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n].id, true);
+}
+/* מסגרת שהמשתמש גרר על התמונה → לשורה קיימת (עוד פנס מאותו סוג) או שורה חדשה לפי סוג */
+function lbkDraftOk() {
+  const B = P.lightBreak, d = LBK.draft, el = document.querySelector('#lbkWin [data-act="dsel"]'), v = (el && el.value) || LBK.dsel || ''; if (!B || !d || !v) return;
+  const b = { x1: +d.x1.toFixed(4), y1: +d.y1.toFixed(4), x2: +d.x2.toFixed(4), y2: +d.y2.toFixed(4) }; let r;
+  if (v.startsWith('r:')) { r = lbkRow(v.slice(2)); if (!r) return;
+    const had = r.boxes.length; r.boxes.push(b); r.n = (+r.n || 0) + 1;
+    if (had && !(LBK_CAT[r.cat] || {}).bySize && !(r.placedN > 0)) r.qty = (+r.qty || 0) + 1;   /* שורה שהוסקה מהאפקט (בלי סימונים) — הסימון רק מראה איפה היא, הכמות לא משתנה */
+    uiToast('🖍 הסימון נוסף לשורה ' + (B.rows.indexOf(r) + 1) + (had && !(LBK_CAT[r.cat] || {}).bySize ? ' — הכמות ' + r.qty : '')); }
+  else { const cat = v.slice(2), C = LBK_CAT[cat]; if (!C) return;
+    r = { id: uid('lb'), cat, he: C.l, en: '', n: 1, conf: '', zone: '', lens: 0, optics: '', spec: '', why: '', size: '', market: [], ellipse: false, boxes: [b], on: true, qty: 1, sku: null, auto: false, user: true };
+    B.rows.push(r); uiToast('🖍 נוספה שורה ' + B.rows.length + ' — ' + C.l + '. בחר לה מוצר'); }
+  LBK.draft = null; LBK.dsel = 'r:' + r.id; LBK.sel = r.id; LBK.sug = null; lbkDirty(); lbkRender();
+  if (!LBK.big) setTimeout(() => { const t = document.querySelector('#lbkWin .lbkList [data-row="' + r.id + '"]'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 30);
+}
+function lbkBoxDel(rid, bi) {
+  const r = lbkRow(rid); if (!r || !r.boxes[bi]) return;
+  r.boxes.splice(bi, 1); r.n = Math.max(0, (+r.n || 0) - 1); LBK.fi = null;
+  if (!(LBK_CAT[r.cat] || {}).bySize && !(r.placedN > 0) && (+r.qty || 0) > 0) r.qty = r.qty - 1;
+  uiToast('הסימון נמחק — הכמות בשורה ' + (+r.qty || 0)); lbkDirty(); lbkRender();
 }
 
 /* ---------- ניתוח ---------- */
