@@ -6,8 +6,11 @@
    דרך /api/ai של האפליקציה (claudeMsg עם פלט מובנה), וההכנה של התמונה (הקטנה + חיתוכים) נעשית בדפדפן על canvas.
    התוצאה נשמרת ב-P.lightBreak (שורות, כמויות, מק"טים). התמונה עצמה לא נשמרת בפרויקט (כבדה): כשהיא תכנית הרקע היא
    נלקחת מ-P.bg, אחרת היא בזיכרון עד רענון הדף ואז טוענים אותה שוב רק כדי לראות את הסימונים.
-   בחירת המוצר: הצעות מספריית התאורה (LIGHT_FIXTURES) לפי סוג, מילות מפתח בשם, מספר עדשות והספק — בלי להמציא;
-   שורה בלי מוצר לא נכנסת להצעה. פריט לא פעיל בחשבשבת לא מוצע (erpInactive).
+   התוצאה מוצגת כטבלה במבנה של "ייבוא פריטים" ב-ERP (אורי, 20.12.2026: "אותו מבנה אצלנו… כולל תמונה של המוצר שסימנת בצבע"):
+   שורה לכל סוג ציוד — תמונה חתוכה מההדמיה סביב הפנס שסומן (בצבע השורה), כמות, מה זוהה, בורר מק"ט עם "N הצעות", שם הפריט.
+   ההצעות: דגמי KO בלבד (לא דגמי שוק) — קודם לפי ציון (סוג, מילת מפתח בכותרת, עדשות, טווח הספק), ואחרי "הצעת AI"
+   (lbkAiMatch — רץ לבד פעם אחת אחרי הניתוח) מה שה-AI בחר מתוך רשימת המועמדים של השורה. שום מוצר לא נבחר לבד:
+   המשתמש בוחר, או "שימוש בהצעות המובילות". שורה מסומנת בלי מק"ט חוסמת את ההוספה. פריט לא פעיל בחשבשבת לא מוצע (erpInactive).
    =================================================================================== */
 var LBK = null;   /* החלון הפתוח: { img, src:'file'|'bg', name, view:'form'|'res', stage, model, detail, busy, t0, err, sel } */
 /* מחירים ל-1M טוקנים ($) — מ-models.json של הכלי (נבדקו 14.12.2026); לחישוב עלות הניתוח בלבד */
@@ -61,6 +64,8 @@ const LBK_SUB = [['WASH', 'ווש', 'שטיפה'], ['SPOT', 'ספוט'], ['BEAM'
 /* מסך LED אמיתי בקטלוג ה-ERP: השם נפתח ב"מסך לד" (לא טלוויזיה, לא בקר / קבינט / מודול חילוף) */
 const LBK_SCREEN_RE = /^\s*מס(?:ך|כי)\s*ה?לד/, LBK_SCREEN_NOT = /טלויזיה|טלוויזיה|SKYWORTH/i;
 const LBK_PITCH_RE = /(?:\bP\s?|פי?ט?ץ\s*)(\d{1,2}(?:\.\d+)?)/gi, LBK_FLEX_RE = /גמיש|flex|curve|עגול|קשת/i, LBK_OUT_RE = /outdoor|חיצוני|מוגן מים|IP6/i;
+const LBK_HYB_RE = /hybrid|היבריד/i, LBK_NOTMOV_RE = /אפקט|סטטי|כיסוי|EFFECT/, LBK_LIKO_RE = /ליקו|LIKO/, LBK_FLUID_RE = /נוזל|FLUID|LIQUID/, LBK_HAZE_RE = /haz|אובך|ערפל|הייז/i;
+const LBK_TRUSSACC_RE = /חצי ביצה|פינים|קוביה|קוביית|שרוול|SLEEVE/, LBK_MAKE_RE = /תוצרת\s+(\S+)\s+מדגם\s+(.+)/, LBK_MODEL_RE = /מדגם\s+(.+)/, LBK_TAPE_RE = /tape|strip|neon|סטריפ|ניאון|נאון/i;
 /* i18n-ignore-end */
 const LBK_RENDER = { ai_render: 'הדמיית AI', '3d_render': 'הדמיית תלת-ממד', photo: 'צילום', sketch: 'סקיצה' };
 const LBK_CONF = { high: ['ביטחון גבוה', '#0f6e56', '#e6f4ee'], medium: ['ביטחון בינוני', '#8a5a00', '#fdf3dc'], low: ['לבדיקה', '#a32222', '#fdeeee'] };
@@ -151,22 +156,45 @@ function lbkEngine(s) {
   s = String(s || ''); let m = s.match(/(\d+)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*W/i); if (m) return { n: +m[1], w: +m[1] * +m[2] };
   m = s.match(/(\d+(?:\.\d+)?)\s*W(?![a-z])/i); return { n: 0, w: m ? +m[1] : 0 };
 }
+/* "450-550W" → [450,550] · "7R 230W discharge / 300W LED" → [230,300] · "19x40W" → [760,760] */
+function lbkWattRange(s) {
+  s = String(s || ''); const mx = s.match(/(\d+)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*W/i); if (mx) { const w = +mx[1] * +mx[2]; return [w, w]; }
+  const v = []; s.replace(/(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)\s*W(?![a-z])/gi, (m, x, y) => { v.push(+x, +y); return m; });
+  s.replace(/(\d+(?:\.\d+)?)\s*W(?![a-z])/gi, (m, x) => { v.push(+x); return m; });
+  return v.length ? [Math.min(...v), Math.max(...v)] : null;
+}
+/* הציון: מילת הסוג בכותרת המוצר (+3; רק בהמשך התיאור +1 — "Beam angle" בשם של ליקו אינו פנס בים), הסוג בספרייה (+1),
+   מספר עדשות (+3 / +1), הספק מול הטווח שזוהה (+2 בטווח, +1 קרוב, −2 רחוק מפי 2), מלאי (+0.5).
+   ההספק של המוצר: מקור האור (spec.source) → המספר שבשם → spec.watt (צריכה כוללת, לפעמים שונה מהמנוע) */
 function lbkScore(f, r) {
-  const C = LBK_CAT[r.cat] || {}, nm = (f.name + ' ' + f.sku).toUpperCase(), toks = new Set(nm.split(/[^A-Z0-9א-ת]+/));
-  const has = k => k.length <= 3 ? toks.has(k) : nm.includes(k);
+  const C = LBK_CAT[r.cat] || {}, up = s => String(s || '').toUpperCase(), nm = up(f.name + ' ' + f.sku), ttl = up(String(f.name || '').slice(0, 48));
+  const toks = s => new Set(s.split(/[^A-Z0-9א-ת]+/)), tkA = toks(nm), tkT = toks(ttl);
+  const hasIn = (str, tk) => k => k.length <= 3 ? tk.has(k) : str.includes(k), has = hasIn(nm, tkA), hasT = hasIn(ttl, tkT);
+  const kw = LBK_KW[r.cat] || [], rt = r.spec + ' ' + r.he + ' ' + r.en;
   let sc = 0;
-  if ((LBK_KW[r.cat] || []).some(has)) sc += 3;
+  if (kw.some(hasT)) sc += 3; else if (kw.some(has)) sc += 1;
   if (C.kinds && C.kinds[0] === f.kind) sc += 1;
-  const sub = LBK_SUB.filter(g => g.some(has)).length;
-  if (/^moving_(wash|spot|beam)$/.test(r.cat) && sub >= 2) sc -= 1.5;   /* בים-ספוט-ווש הוא היברידי — פחות מתאים כשזוהה סוג אחד */
+  const sub = LBK_SUB.filter(g => g.some(has)).length, hyb = r.cat === 'moving_hybrid' || LBK_HYB_RE.test(rt);
+  if (/^moving_(wash|spot|beam)$/.test(r.cat) && sub >= 2) sc += hyb ? 1.5 : -1.5;   /* בים-ספוט-ווש הוא היברידי — פחות מתאים כשזוהה סוג אחד */
   if (r.cat === 'moving_hybrid' && sub >= 2) sc += 3;
+  if (/^moving_(wash|spot|beam|hybrid)$/.test(r.cat)) { if (LBK_NOTMOV_RE.test(ttl)) sc -= 2; if (LBK_LIKO_RE.test(ttl)) sc -= 3; }
+  if (r.cat === 'atmospherics_fx') { if (LBK_FLUID_RE.test(nm)) sc -= 3; if (LBK_HAZE_RE.test(rt) && LBK_HAZE_RE.test(nm)) sc += 2; }
+  if (r.cat === 'truss_rigging') { if (LBK_TRUSSACC_RE.test(nm)) sc -= 2; if (LBK_FLEX_RE.test(rt) && LBK_FLEX_RE.test(nm)) sc += 2; }
   const src = lbkEngine(r.spec), fs = lbkEngine(f.spec && f.spec.source), fn = lbkEngine(f.name);
   const lens = +r.lens > 1 ? +r.lens : src.n, fc = fs.n || fn.n;
   if (lens > 1 && fc > 1) sc += lens === fc ? 3 : Math.abs(lens - fc) <= 2 ? 1 : 0;
-  const fw = (f.spec && +f.spec.watt) || fs.w || fn.w;
-  if (src.w && fw) { const q = fw / src.w; sc += q > 0.75 && q < 1.34 ? 2 : q > 0.5 && q < 2 ? 1 : 0; }
+  const R = lbkWattRange(r.spec), fw = fs.w || fn.w || (f.spec && +f.spec.watt) || 0;
+  if (R && fw) { const q = fw < R[0] ? fw / R[0] : fw > R[1] ? fw / R[1] : 1; sc += q > 0.79 && q < 1.26 ? 2 : q > 0.5 && q < 2 ? 1 : -2; }
   if (fxStock(f) > 0) sc += 0.5;
   return sc;
+}
+/* שם קצר לצ'יפ: בפנסים — המותג והדגם (הרצף הלטיני הראשון), באחרים — תחילת השם */
+function lbkShort(f) {
+  let s = String(f.name || '').replace(/^\?/, '').trim();
+  const m = s.match(LBK_MAKE_RE), m2 = !m && s.match(LBK_MODEL_RE); if (m) s = m[1] + ' ' + m[2]; else if (m2) s = m2[1];
+  const lat = /^(moving|static|effect)$/.test(f.kind) ? s.match(/[A-Za-z]{3,}[A-Za-z0-9 .\-–*×+\/]*/) : null;
+  const t = lat && lat[0].trim().length >= 5 ? lat[0].trim() : s;
+  return t.length > 36 ? t.slice(0, 35).trim() + '…' : t;
 }
 function lbkUsable(f) { return f && !/קייס|flight case/i.test(f.name) && !(typeof erpInactive === 'function' && erpInactive(f.sku)); }
 /* מסכים: מכל קטלוג ה-ERP. דירוג לפי פיץ' (בטווח שזוהה +3, עד 1 מ"מ ממנו +1), פנים / חוץ (+1), גמיש / עגול כשכך זוהה (+2), מלאי (+0.5) */
@@ -187,14 +215,30 @@ function lbkScreens(r) {
   }
   return res.sort((a, b) => b.sc - a.sc);
 }
-/* מחזיר [{ f, sc }] מהמתאים ביותר; ריק כשאין מה להציע (לא ממציאים) */
-function lbkSuggest(r, n) {
+/* מחזיר [{ f, sc }] מהמתאים ביותר; ריק כשאין מה להציע (לא ממציאים). min = ציון הסף (3 להצגה; 1 = רשת רחבה שממנה ה-AI בוחר) */
+function lbkSuggest(r, n, min) {
   const C = LBK_CAT[r.cat] || {}; if (C.none) return [];
   if (C.screen) return lbkScreens(r).slice(0, n || 5);
   if (!(C.kinds || []).length) return [];
-  return fxLib().filter(f => C.kinds.includes(f.kind) && lbkUsable(f)).map(f => ({ f, sc: lbkScore(f, r) })).filter(x => x.sc >= 3).sort((a, b) => b.sc - a.sc).slice(0, n || 5);
+  /* "תאורה אדריכלית" שהיא בפועל סרט לד / ניאון — מחפשים בסטריפים */
+  if (r.cat === 'architectural' && LBK_TAPE_RE.test(r.spec + ' ' + r.en)) return lbkSuggest(Object.assign({}, r, { cat: 'led_tape_neon' }), n, min);
+  const lim = min == null ? 3 : min;
+  return fxLib().filter(f => C.kinds.includes(f.kind) && lbkUsable(f)).map(f => ({ f, sc: lbkScore(f, r) })).filter(x => x.sc >= lim).sort((a, b) => b.sc - a.sc).slice(0, n || 5);
 }
-function lbkSugOf(r) { LBK.sug = LBK.sug || {}; return LBK.sug[r.id] || (LBK.sug[r.id] = lbkSuggest(r, 6)); }
+/* ההצעות של שורה, כמו שהן מוצגות: אחרי "הצעת AI" — רק מה שה-AI בחר (r.ai, גם כשלא מצא כלום); לפניה — לפי הציון */
+function lbkSugOf(r) {
+  LBK.sug = LBK.sug || {}; if (LBK.sug[r.id]) return LBK.sug[r.id];
+  let out = [];
+  if (Array.isArray(r.ai)) { for (const a of r.ai) { const f = fxOf(a.sku); if (f && lbkUsable(f) && !out.some(x => x.f.sku === f.sku)) out.push({ f, ai: true, why: a.why || '' }); } }
+  else out = lbkSuggest(r, 5);
+  return LBK.sug[r.id] = out;
+}
+/* פירוק שנשמר בגרסה קודמת: מוצר שנבחר אז אוטומטית (לא ע"י המשתמש, ועוד לא נכנס להצעה) מתבטל — עכשיו בוחרים מההצעות או ב"שימוש בהצעות המובילות" */
+function lbkReauto(B) {
+  if (!B || B.v === 3) return; B.v = 3;
+  for (const r of B.rows) if (r.auto && !r.off && !(r.placedN > 0)) { r.sku = null; r.auto = false; }
+  lbkDirty();
+}
 
 /* ---------- פתיחה ---------- */
 function lbkPick() {
@@ -226,7 +270,7 @@ function lbkOpen(mode) {
   LBK = { img: mem || (lbkOnPlan() && P.bg) || null, src: B.src, name: B.name, view: 'res', stage: B.stage || {}, model: B.model, detail: true, sel: null };
   lbkWin();
 }
-function lbkClose() { if (LBK && LBK.tick) clearInterval(LBK.tick); LBK = null; const ov = document.getElementById('lbkWin'); if (ov) ov.remove(); if (typeof dwizRender === 'function' && typeof DWIZ !== 'undefined' && DWIZ) dwizRender(); }
+function lbkClose() { if (LBK && LBK.tick) clearInterval(LBK.tick); LBK = null; const ov = document.getElementById('lbkWin'); if (ov) ov.remove(); const ic = document.getElementById('lbkImgCss'); if (ic) ic.remove(); if (typeof dwizRender === 'function' && typeof DWIZ !== 'undefined' && DWIZ) dwizRender(); }
 /* התמונה היא תכנית הרקע של הגיליון הפתוח? רק אז אפשר להציב את הפנסים על התכנית */
 function lbkOnPlan() { const B = P.lightBreak; return !!(B && B.src === 'bg' && B.sheet === P.curSheet && P.bg && (!B.bgLen || B.bgLen === String(P.bg).length)); }   /* bgLen: הרקע הוחלף / נחתך מאז הניתוח → המיקומים כבר לא שלו */
 
@@ -255,26 +299,52 @@ function lbkWin() {
       #lbkWin button.big{display:block;width:100%;padding:11px;border-radius:10px;border:none;background:#534ab7;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
       #lbkWin button.big[disabled]{opacity:.6;cursor:wait}
       #lbkWin .lbkSum{background:#f7f5f0;border-radius:10px;padding:9px 11px;font-size:12px;line-height:1.55;margin-bottom:10px}
-      #lbkWin .lbkRow{border:1px solid #e6e3dc;border-radius:11px;padding:8px 10px;margin-bottom:7px;cursor:pointer;background:#fff}
-      #lbkWin .lbkRow.sel{border-color:#534ab7;box-shadow:0 0 0 2px rgba(83,74,183,.18)}
-      #lbkWin .lbkRow.off{opacity:.55;background:#faf9f6}
-      #lbkWin .lbkRowHd{display:flex;align-items:center;gap:7px;font-size:13px}
-      #lbkWin .lbkDot{flex:none;min-width:20px;height:20px;border-radius:10px;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
+      #lbkWin .lbkCols.res .lbkList{flex:1 1 auto;max-width:none}
+      #lbkWin .lbkCols.res .lbkPic{flex:0 0 32%;max-width:460px}
+      #lbkWin details.lbkSum summary{cursor:pointer;font-weight:700}
+      #lbkWin details.lbkSum summary span{font-weight:400;color:#8a8377;font-size:10.5px}
+      #lbkWin .lbkBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px}
+      #lbkWin .lbkBar b{flex:1;font-size:13.5px;min-width:150px}
+      #lbkWin .lbkBar b span{font-weight:400;font-size:12px;color:#534ab7;margin-inline-start:8px}
+      #lbkWin .lbkBar button{padding:7px 12px;border-radius:9px;border:1px solid #d9d4c8;background:#fff;cursor:pointer;font-size:12.5px;font-weight:700}
+      #lbkWin .lbkBar button.ai{color:#534ab7;border-color:#cfcaf0}
+      #lbkWin .lbkBar button[disabled]{opacity:.55;cursor:wait}
+      #lbkWin .lbkTw{border:1px solid #e6e3dc;border-radius:11px;margin-bottom:8px;overflow-x:auto}
+      #lbkWin table.lbkT{width:100%;min-width:640px;border-collapse:collapse;font-size:12.5px}
+      #lbkWin .lbkT th{background:#f4f2ec;font-size:11px;color:#6b665c;font-weight:700;text-align:start;padding:7px 8px;white-space:nowrap}
+      #lbkWin .lbkT td{padding:8px;border-top:1px solid #ece8df;vertical-align:top;cursor:pointer}
+      #lbkWin .lbkT td:nth-child(4){min-width:190px}
+      #lbkWin .lbkT td:nth-child(5){width:200px}
+      #lbkWin .lbkT td:nth-child(6){min-width:180px;width:26%}
+      #lbkWin .lbkT tr.sel td{background:#f3f1fd}
+      #lbkWin .lbkT tr.off td>*{opacity:.45}
+      #lbkWin .lbkT tr.off td:first-child>*{opacity:1}
+      #lbkWin .lbkTh{position:relative;width:84px;height:84px;border-radius:8px;border:2px solid;background-color:#15181f;background-repeat:no-repeat;transition:transform .12s}
+      #lbkWin .lbkTh.pic:hover{transform:scale(2);z-index:6;box-shadow:0 6px 22px rgba(0,0,0,.4)}
+      #lbkWin .lbkTh>i{position:absolute;border:2px solid;box-sizing:border-box;border-radius:2px;pointer-events:none}
+      #lbkWin .lbkTh.none{background-image:none!important;display:flex;align-items:center;justify-content:center;color:#fff;font-size:9.5px;font-weight:700;text-align:center;line-height:1.25;padding:3px;box-sizing:content-box}
+      #lbkWin .lbkTh .lbkDot{position:absolute;top:-7px;inset-inline-start:-7px;border:1.5px solid #fff}
+      #lbkWin .lbkDot{flex:none;min-width:20px;height:20px;border-radius:10px;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;box-sizing:border-box}
       #lbkWin .lbkChip{flex:none;font-size:10px;font-weight:700;border-radius:9px;padding:1px 7px;white-space:nowrap}
-      #lbkWin .lbkQty{flex:none;font-size:11px;font-weight:700;display:flex;align-items:center;gap:4px}
-      #lbkWin .lbkQty input{width:56px;padding:4px 5px;border:1px solid #cfc9bb;border-radius:7px;font-size:13px;font-weight:700;text-align:center}
+      #lbkWin input.lbkQ{width:58px;padding:6px 5px;border:1px solid #cfc9bb;border-radius:8px;font-size:14px;font-weight:700;text-align:center}
+      #lbkWin .lbkNoSku{color:#b45309;font-weight:700}
+      #lbkWin .lbkItem{display:flex;gap:7px;align-items:flex-start}
+      #lbkWin .lbkItem img{width:44px;height:44px;object-fit:contain;border-radius:6px;background:#f4f4f4;flex:none}
+      #lbkWin .lbkItem b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.35}
+      #lbkWin .lbkMiss{font-size:12px;color:#8a5a00}
+      #lbkWin .lbkFt button[disabled]{opacity:.5;cursor:not-allowed}
       #lbkWin .lbkMeta{font-size:11px;color:#6b665c;margin:3px 0 0;line-height:1.5}
       #lbkWin .lbkWarn{font-size:11px;color:#8a5a00;background:#fdf3dc;border-radius:7px;padding:3px 7px;margin-top:4px}
-      #lbkWin .lbkProd{display:flex;align-items:center;gap:6px;margin-top:6px}
-      #lbkWin .lbkProd img{width:38px;height:38px;object-fit:contain;border-radius:6px;background:#f4f4f4;flex:none}
-      #lbkWin .lbkProd select{flex:1;min-width:0;padding:5px;border:1px solid #cfc9bb;border-radius:7px;font-size:11.5px}
+      #lbkWin .lbkProd{display:flex;align-items:center;gap:5px;min-width:190px}
+      #lbkWin .lbkProd select{flex:1;min-width:0;width:100%;padding:7px 5px;border:1px solid #cfc9bb;border-radius:7px;font-size:11.5px}
       #lbkWin .lbkProd button{flex:none;padding:4px 8px;border-radius:7px;border:1px solid #ddd;background:#faf8f4;cursor:pointer}
       #lbkWin .lbkStage{position:relative;line-height:0;max-width:100%}
       #lbkWin .lbkStage img{width:100%;display:block;border-radius:8px}
       #lbkWin .lbkStage svg{position:absolute;inset:0;width:100%;height:100%}
       #lbkWin .lbkEmpty{color:#cfd3dc;font-size:13px;line-height:1.7;text-align:center;padding:60px 20px;direction:rtl}
       #lbkWin .lbkEmpty button{margin-top:10px;padding:9px 14px;border-radius:9px;border:none;background:#534ab7;color:#fff;font-weight:700;cursor:pointer}
-      @media (max-width:900px){#lbkWin .lbkCols{flex-direction:column-reverse;overflow-y:auto}#lbkWin .lbkList{flex:none;max-width:none;overflow:visible;border:none}#lbkWin .lbkPic{flex:none;overflow:visible}}`;
+      @media (max-width:1250px){#lbkWin .lbkCols.res{flex-direction:column;overflow-y:auto}#lbkWin .lbkCols.res .lbkPic{order:-1}#lbkWin .lbkCols.res .lbkList{flex:none;overflow:visible;border:none}#lbkWin .lbkCols.res .lbkPic{flex:none;max-width:none;overflow:visible;text-align:center}#lbkWin .lbkCols.res .lbkStage{display:inline-block;max-width:min(100%,560px)}}
+      @media (max-width:900px){#lbkWin .lbkCols{flex-direction:column;overflow-y:auto}#lbkWin .lbkPic{order:-1}#lbkWin .lbkList{flex:none;max-width:none;overflow:visible;border:none}#lbkWin .lbkPic{flex:none;overflow:visible}}`;
     document.head.appendChild(st);
   }
   const ov = uiModal(''); ov.id = 'lbkWin'; ov.firstElementChild.className = 'lbkBox';
@@ -294,6 +364,8 @@ function lbkWin() {
       if (k === 'table') { lbkClose(); if (typeof openImported === 'function') openImported(); return; }
       if (k === 'add') return lbkAddRow();
       if (k === 'find' && row) return lbkFind(row.dataset.row);
+      if (k === 'top') return lbkUseTop();
+      if (k === 'ai') return lbkAiMatch();
       if (k === 'on' || k === 'qty' || k === 'sku') return; }
     if (row && !e.target.closest('input,select,button,a')) lbkSelect(row.dataset.row);
   });
@@ -302,6 +374,7 @@ function lbkWin() {
     if (a && a.startsWith('st:')) LBK.stage[a.slice(3)] = e.target.value; });
   ov.addEventListener('change', e => { const a = e.target.dataset.act, row = e.target.closest('[data-row]');
     if (a === 'on' && row) { const r = lbkRow(row.dataset.row); if (r) { r.on = e.target.checked; lbkDirty(); lbkRender(); } }
+    if (a === 'qty' && row) lbkRender();
     if (a === 'sku' && row) { const r = lbkRow(row.dataset.row); if (r) { r.sku = e.target.value || null; r.auto = false; lbkDirty(); lbkRender(); } }
     if (a === 'model') LBK.model = e.target.value;
     if (a === 'detail') LBK.detail = e.target.checked; });
@@ -319,25 +392,36 @@ function lbkSelect(id, scroll) {
 function lbkPrice(sku) { const f = sku ? fxOf(sku) : null; return f ? fxPrice(f) : 0; }
 function lbkTotalsText() {
   const B = P.lightBreak; if (!B) return '';
-  const on = B.rows.filter(r => r.on && (+r.qty || 0) > 0), units = on.reduce((s, r) => s + (+r.qty || 0), 0), sum = on.reduce((s, r) => s + (+r.qty || 0) * lbkPrice(r.sku), 0), miss = on.filter(r => !r.sku).length;
-  return on.length + ' שורות · ' + units + ' יחידות · ₪' + Math.round(sum).toLocaleString() + (miss ? ' · ' + miss + ' בלי מוצר' : '');
+  const on = B.rows.filter(r => r.on && (+r.qty || 0) > 0), units = on.reduce((s, r) => s + (+r.qty || 0), 0), sum = on.reduce((s, r) => s + (+r.qty || 0) * lbkPrice(r.sku), 0);
+  return on.length + ' שורות · ' + units + ' יחידות · ₪' + Math.round(sum).toLocaleString();
 }
 function lbkTotals() { const el = document.querySelector('#lbkWin [data-tot]'); if (el) el.textContent = lbkTotalsText(); }
 
 /* ---------- רינדור ---------- */
+/* שורות שצריכות מק"ט: מסומנות, עם כמות, ציוד תאורה */
+function lbkNeed(B) { return B.rows.filter(r => r.on && (+r.qty || 0) > 0 && !(LBK_CAT[r.cat] || {}).none); }
 function lbkRender() {
   const ov = document.getElementById('lbkWin'); if (!ov || !LBK) return;
   const box = ov.firstElementChild, B = P.lightBreak, res = LBK.view === 'res' && B;
-  const sc = box.querySelector('.lbkList'), top = sc ? sc.scrollTop : 0;
+  if (res) lbkReauto(B);
+  /* פירוק שה-AI עוד לא התאים לו דגמים (חדש, או שנשמר לפני שהייתה התאמה) — פעם אחת לכל פתיחה של החלון, ברקע */
+  if (res && !B.aiAt && !LBK.aiBusy && !LBK.aiTried) { LBK.aiTried = true; const W = LBK; setTimeout(() => { if (LBK === W) lbkAiMatch(true); }, 60); }
+  /* התמונה כרקע של התמונות הקטנות בשורות — כלל CSS אחד, לא העתק של התמונה בכל שורה */
+  let ic = document.getElementById('lbkImgCss'); if (!ic) { ic = document.createElement('style'); ic.id = 'lbkImgCss'; document.head.appendChild(ic); }
+  if (ic.__img !== LBK.img) { ic.__img = LBK.img; ic.textContent = LBK.img ? '#lbkWin .lbkTh{background-image:url("' + LBK.img + '")}' : ''; }
+  const sc = box.querySelector('.lbkList'), top = sc ? sc.scrollTop : 0, cl = box.querySelector('.lbkCols'), top2 = cl ? cl.scrollTop : 0;   /* בחלון צר הגלילה היא של .lbkCols */
+  const need = res ? lbkNeed(B).filter(r => !(r.placedN > 0)) : [], miss = need.filter(r => !r.sku).length, nOk = need.length - miss;
   box.innerHTML = `<div class="lbkHd"><b>🎨 פירוק תמונה לרשימת פנסים${LBK.name ? ' — ' + esc(String(LBK.name).slice(0, 40)) : ''}</b><button data-act="x" title="סגור">✕</button></div>
-    <div class="lbkCols"><div class="lbkList">${res ? lbkResHTML(B) : lbkFormHTML()}</div><div class="lbkPic">${lbkPicHTML(res ? B : null)}</div></div>
+    <div class="lbkCols ${res ? 'res' : ''}"><div class="lbkList">${res ? lbkResHTML(B) : lbkFormHTML()}</div><div class="lbkPic">${lbkPicHTML(res ? B : null)}</div></div>
     ${res ? `<div class="lbkFt"><b data-tot>${lbkTotalsText()}</b>
+      ${miss ? '<span class="lbkMiss">ל-' + miss + ' שורות מסומנות עדיין אין מק"ט. בחרו מק"ט, או בטלו את סימון השורה.</span>' : ''}
       <button data-act="again" title="ניתוח חדש של אותה תמונה — עם מידות, הערות או מודל אחר">🔄 נתח מחדש</button>
       <button data-act="new">📁 תמונה אחרת</button>
-      ${lbkOnPlan() && !B.placed ? '<button class="go2" data-act="place" title="כל פנס מוצב על התכנית במקום שסומן בתמונה, והשורות נכנסות להצעת התאורה">📍 הצב על התכנית + הצעה</button>' : ''}
-      <button class="go" data-act="offer">${B.offered ? '🔄 עדכן את הצעת התאורה' : '🧾 הוסף להצעת התאורה'}</button>
+      ${lbkOnPlan() && !B.placed ? '<button class="go2" data-act="place" ' + (miss ? 'disabled' : '') + ' title="כל פנס מוצב על התכנית במקום שסומן בתמונה, והשורות נכנסות להצעת התאורה">📍 הצב על התכנית + הצעה</button>' : ''}
+      <button class="go" data-act="offer" ${miss || (!nOk && !B.offered) ? 'disabled' : ''}>${B.offered ? '🔄 עדכן את הצעת התאורה (' + nOk + ')' : '🧾 הוספת ' + nOk + ' פריטים להצעה'}</button>
       ${B.offered ? '<button data-act="table">🧾 פתח את טבלת ההצעה</button>' : ''}</div>` : ''}`;
   const sc2 = box.querySelector('.lbkList'); if (sc2) sc2.scrollTop = top;
+  const cl2 = box.querySelector('.lbkCols'); if (cl2) cl2.scrollTop = top2;
 }
 function lbkFormHTML() {
   const B = P.lightBreak, S = LBK.stage || {};
@@ -354,37 +438,47 @@ function lbkFormHTML() {
     ${B && !LBK.busy ? '<button data-act="back" style="width:100%;padding:8px;border-radius:9px;border:1px solid #ddd;background:#faf8f4;cursor:pointer;font-size:12.5px">↩ חזרה לפירוק הקיים (' + B.rows.length + ' שורות)</button>' : ''}`;
 }
 function lbkResHTML(B) {
-  const I = B.info || {}, m = LBK_MODELS.find(x => x.id === B.model);
-  return `<div class="lbkSum">${I.render_type && LBK_RENDER[I.render_type] ? '<b>' + LBK_RENDER[I.render_type] + '</b> · ' : ''}${esc(I.summary || '')}
-      ${I.scale ? '<div>📏 ' + esc(I.scale) + '</div>' : ''}${I.notes ? '<div>📝 ' + esc(I.notes) + '</div>' : ''}
-      <div style="color:#8a8377;font-size:10.5px;margin-top:3px">${esc((m && m.l) || B.model || '')}${B.sec ? ' · ' + Math.round(B.sec) + ' שנ׳' : ''}${B.cost ? ' · $' + B.cost.toFixed(2) : ''}${B.at ? ' · ' + new Date(B.at).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</div></div>
-    <p class="hint" style="margin-bottom:8px">לכל שורה: סמן אם היא נכנסת, קבע כמות ובחר פנס מהקטלוג. מוצר שסומן 🤖 הוצע אוטומטית לפי הסוג, מספר העדשות וההספק — בדוק אותו. לחיצה על שורה מדגישה את הפנסים שלה בתמונה.</p>
-    ${B.rows.map((r, i) => lbkRowHTML(r, i)).join('')}
+  const I = B.info || {}, m = LBK_MODELS.find(x => x.id === B.model), need = lbkNeed(B), ok = need.filter(r => r.sku).length;
+  return `<details class="lbkSum"><summary>${I.render_type && LBK_RENDER[I.render_type] ? LBK_RENDER[I.render_type] + ' · ' : ''}סיכום הניתוח <span>${esc((m && m.l) || B.model || '')}${B.sec ? ' · ' + Math.round(B.sec) + ' שנ׳' : ''}${B.cost ? ' · $' + B.cost.toFixed(2) : ''}${B.at ? ' · ' + new Date(B.at).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</span></summary>
+      <div style="margin-top:5px">${esc(I.summary || '')}</div>${I.scale ? '<div>📏 ' + esc(I.scale) + '</div>' : ''}${I.notes ? '<div>📝 ' + esc(I.notes) + '</div>' : ''}</details>
+    <div class="lbkBar"><b>${B.rows.length} שורות, ל-${ok} יש מק"ט${LBK.aiBusy ? '<span>⏳ ה-AI מתאים ' + LBK.aiBusy + ' שורות לפריטים…</span>' : ''}</b>
+      <button data-act="top" title="לכל שורה מסומנת שעוד אין לה מק&quot;ט נבחרת ההצעה הראשונה שלה">שימוש בהצעות המובילות</button>
+      <button class="ai" data-act="ai" ${LBK.aiBusy ? 'disabled' : ''} title="ה-AI בוחר לכל שורה עד 3 דגמים מהקטלוג של KO — לפי הסוג, ההספק והדגמים המקבילים בשוק">✨ הצעת AI</button></div>
+    <p class="hint" style="margin-bottom:6px">התמונה הקטנה בכל שורה היא הפנס שסומן באותו צבע בתמונה. לחיצה על שורה מדגישה את כל הפנסים שלה.</p>
+    <div class="lbkTw"><table class="lbkT"><thead><tr><th></th><th>בתמונה</th><th>כמות</th><th>מה זוהה בתמונה</th><th>מק"ט</th><th>שם הפריט</th></tr></thead>
+      <tbody>${B.rows.map((r, i) => lbkRowHTML(r, i, B)).join('')}</tbody></table></div>
     <button data-act="add" style="width:100%;padding:8px;border-radius:9px;border:1px dashed #bbb;background:#fff;cursor:pointer;font-size:12.5px">➕ שורה נוספת — פנס שלא זוהה</button>`;
 }
-function lbkRowHTML(r, i) {
+/* התמונה הקטנה של השורה: חיתוך מהתמונה סביב המסגרת הגדולה ביותר של השורה, עם המסגרת בצבע השורה.
+   בלי canvas — התמונה היא רקע (כלל ב-#lbkImgCss) והחיתוך נקבע ב-background-size / position */
+function lbkThumbHTML(r, i, col, B) {
+  const T = 84, dot = `<span class="lbkDot" style="background:${col}">${i + 1}</span>`;
+  if (!LBK.img || !r.boxes.length) return `<div class="lbkTh none" style="border-color:${col};background-color:${col}">${dot}${r.cat === 'manual' ? 'נוסף ידנית' : r.boxes.length ? '' : 'לא נראה בתמונה'}</div>`;
+  const W = B.w || 1000, H = B.h || 1000, ar = b => (b.x2 - b.x1) * (b.y2 - b.y1), b = r.boxes.reduce((a, c) => ar(c) > ar(a) ? c : a);
+  const S = Math.min(Math.min(W, H), Math.max(Math.max((b.x2 - b.x1) * W, (b.y2 - b.y1) * H) * 1.7, Math.min(W, H) * 0.09));
+  const x0 = Math.min(Math.max(0, (b.x1 + b.x2) / 2 * W - S / 2), W - S), y0 = Math.min(Math.max(0, (b.y1 + b.y2) / 2 * H - S / 2), H - S), k = T / S, px = v => (v * k).toFixed(1) + 'px';
+  return `<div class="lbkTh pic" style="border-color:${col};background-size:${px(W)} ${px(H)};background-position:${px(-x0)} ${px(-y0)}">${dot}<i style="left:${px(b.x1 * W - x0)};top:${px(b.y1 * H - y0)};width:${px((b.x2 - b.x1) * W)};height:${px((b.y2 - b.y1) * H)};border-color:${col}${r.ellipse ? ';border-radius:50%' : ''}"></i></div>`;
+}
+function lbkRowHTML(r, i, B) {
   const C = LBK_CAT[r.cat] || LBK_CAT.manual, col = LBK_COL[i % LBK_COL.length], f = r.sku ? fxOf(r.sku) : null, pr = f ? fxPrice(f) : 0, stk = f ? fxStock(f) : null;
-  const sug = lbkSugOf(r).map(x => x.f); if (f && !sug.some(x => x.sku === f.sku)) sug.unshift(f);
-  const cf = LBK_CONF[r.conf], placed = (r.placedN || 0) > 0;
-  const opt = x => `<option value="${esc(x.sku)}" ${r.sku === x.sku ? 'selected' : ''}>${esc(x.name.slice(0, 54))}${fxPrice(x) ? ' · ₪' + Math.round(fxPrice(x)).toLocaleString() : ''}${fxStock(x) != null && !(fxStock(x) > 0) ? ' · אזל' : ''}</option>`;
-  const tech = [r.spec, r.optics, r.size].filter(Boolean).map(esc).join(' · ');
-  return `<div class="lbkRow ${r.on ? '' : 'off'} ${LBK.sel === r.id ? 'sel' : ''}" data-row="${r.id}">
-    <div class="lbkRowHd"><input type="checkbox" data-act="on" ${r.on ? 'checked' : ''} ${placed ? 'disabled' : ''} title="נכנס להצעה">
-      <span class="lbkDot" style="background:${col}">${i + 1}</span>
-      <b style="flex:1;min-width:0">${esc(r.he || r.en || '')}</b>
-      ${cf ? `<span class="lbkChip" style="color:${cf[1]};background:${cf[2]}">${cf[0]}</span>` : ''}
-      <label class="lbkQty">כמות<input type="number" min="0" data-act="qty" value="${+r.qty || 0}" ${placed ? 'disabled' : ''}></label></div>
-    <div class="lbkMeta">${C.l}${r.zone ? ' · ' + esc(r.zone) : ''}${r.cat === 'manual' ? '' : r.boxes.length ? ' · סומנו ' + r.boxes.length + ' בתמונה' : ' · לא נראה בתמונה, הוסק מהאפקט'}${placed ? ' · <b style="color:#0f6e56">✓ הוצבו ' + r.placedN + ' על התכנית</b>' : ''}</div>
-    ${tech ? '<div class="lbkMeta">🔧 <span dir="auto">' + tech + '</span></div>' : ''}
-    ${r.why ? '<div class="lbkMeta">👁 ' + esc(r.why) + '</div>' : ''}
-    ${(r.market || []).length ? '<div class="lbkMeta">🌍 דגמים מקבילים בשוק: <span dir="ltr">' + r.market.map(esc).join(' · ') + '</span></div>' : ''}
-    ${C.bySize && r.on ? '<div class="lbkWarn">📐 הכמות שזוהתה היא מספר היחידות בתמונה. המוצר נמכר לפי מטר, מ״ר או מקטע — קבע את הכמות לפי הגודל' + (r.size ? ': ' + esc(r.size) : '') + '</div>' : ''}
-    ${C.none ? '' : `<div class="lbkProd">${f && fxImg(f) ? '<img src="' + esc(fxImg(f)) + '" onerror="this.style.visibility=\'hidden\'">' : ''}
-      <select data-act="sku" ${placed ? 'disabled' : ''}><option value="">— בחר מוצר מהקטלוג —</option>${sug.map(opt).join('')}</select>
-      <button data-act="find" title="חיפוש בכל ספריית התאורה" ${placed ? 'disabled' : ''}>🔍</button></div>
-      ${f ? '<div class="lbkMeta">' + (r.auto ? '🤖 הוצע אוטומטית · ' : '') + esc(f.sku) + (fxSpecLine(f) ? ' · ' + esc(fxSpecLine(f)) : '') + (stk == null ? '' : stk > 0 ? ' · <span style="color:#0a7a4b">במלאי ' + stk + '</span>' : ' · <span style="color:#a32222">אזל</span>') + (pr ? ' · <b>₪' + Math.round(pr).toLocaleString() + ' ליח׳</b>' : ' · <span style="color:#a32222">אין מחיר</span>') + '</div>'
-        : r.on && (+r.qty || 0) > 0 ? '<div class="lbkMeta" style="color:#a32222">' + (sug.length ? 'בחר מוצר — שורה בלי מוצר לא נכנסת להצעה' : 'לא נמצאה הצעה מתאימה בקטלוג — חפש ב-🔍 או השאר בלי מוצר') + '</div>' : ''}`}
-  </div>`;
+  const sug = lbkSugOf(r), opts = sug.slice(), cf = LBK_CONF[r.conf], placed = (r.placedN || 0) > 0; if (f && !opts.some(x => x.f.sku === f.sku)) opts.unshift({ f });
+  const opt = x => { const st = fxStock(x.f), p = fxPrice(x.f); return `<option value="${esc(x.f.sku)}" ${r.sku === x.f.sku ? 'selected' : ''}>${x.ai ? '✨ ' : ''}${esc(x.f.sku)} · ${esc(lbkShort(x.f))}${p ? ' · ₪' + Math.round(p).toLocaleString() : ''}${st == null ? '' : st > 0 ? ' · במלאי ' + st : ' · אזל'}</option>`; };
+  const tech = [r.spec, r.optics, r.size].filter(Boolean).map(esc).join(' · '), ai = f && Array.isArray(r.ai) ? r.ai.find(a => a.sku === f.sku) : null;
+  return `<tr class="${r.on ? '' : 'off'} ${LBK.sel === r.id ? 'sel' : ''}" data-row="${r.id}">
+    <td><input type="checkbox" data-act="on" ${r.on ? 'checked' : ''} ${placed ? 'disabled' : ''} title="נכנס להצעה"></td>
+    <td>${lbkThumbHTML(r, i, col, B)}</td>
+    <td><input class="lbkQ" type="number" min="0" data-act="qty" value="${+r.qty || 0}" ${placed ? 'disabled' : ''}></td>
+    <td title="${esc(r.why || '')}"><b>${esc(r.he || r.en || '')}</b> ${cf ? `<span class="lbkChip" style="color:${cf[1]};background:${cf[2]}">${cf[0]}</span>` : ''}
+      <div class="lbkMeta">${C.l}${r.zone ? ' · ' + esc(r.zone) : ''}${r.cat === 'manual' ? '' : r.boxes.length ? ' · סומנו ' + r.boxes.length + ' בתמונה' : ' · הוסק מהאפקט'}${placed ? ' · <b style="color:#0f6e56">✓ הוצבו ' + r.placedN + ' על התכנית</b>' : ''}</div>
+      ${tech ? '<div class="lbkMeta">🔧 <span dir="auto">' + tech + '</span></div>' : ''}
+      ${C.bySize && r.on ? '<div class="lbkWarn">📐 נמכר לפי מטר, מ״ר או מקטע — קבע את הכמות לפי הגודל' + (r.size ? ': ' + esc(r.size) : '') + '</div>' : ''}</td>
+    <td>${C.none ? '' : `<div class="lbkProd"><select data-act="sku" dir="${f ? 'ltr' : 'rtl'}" ${placed ? 'disabled' : ''}><option value="">${sug.length ? sug.length + ' הצעות לבחירה' : 'אין הצעה — חפש 🔍'}</option>${opts.map(opt).join('')}</select>
+      <button data-act="find" title="חיפוש בכל ספריית התאורה" ${placed ? 'disabled' : ''}>🔍</button></div>`}</td>
+    <td>${C.none ? '<span class="lbkMeta">לא ציוד תאורה</span>'
+      : f ? `<div class="lbkItem">${fxImg(f) ? '<img src="' + esc(fxImg(f)) + '" onerror="this.style.visibility=\'hidden\'">' : ''}<div><b title="${esc(f.name)}">${esc(f.name)}</b>
+          <div class="lbkMeta">${fxSpecLine(f) ? esc(fxSpecLine(f)) + ' · ' : ''}${stk == null ? '' : stk > 0 ? '<span style="color:#0a7a4b">במלאי ' + stk + '</span> · ' : '<span style="color:#a32222">אזל</span> · '}${pr ? '<b style="display:inline">₪' + Math.round(pr).toLocaleString() + ' ליח׳</b>' : '<span style="color:#a32222">אין מחיר</span>'}</div>
+          ${ai && ai.why ? '<div class="lbkMeta">✨ ' + esc(ai.why) + '</div>' : ''}</div></div>`
+      : '<span class="lbkNoSku">אין מק"ט עדיין</span>'}</td></tr>`;
 }
 function lbkPicHTML(B) {
   if (!LBK.img) return `<div class="lbkEmpty">התמונה לא נשמרת בפרויקט, רק רשימת הפנסים.<br>טען אותה שוב כדי לראות את הסימונים — הרשימה והבחירות נשארות.<br><button data-act="reload">📁 טען את התמונה</button></div>`;
@@ -420,18 +514,66 @@ async function lbkAnalyze() {
       const C = LBK_CAT[it.category] || {}, n = Math.max(0, +it.count || boxes.length || 0);
       const r = { id: uid('lb'), cat: LBK_CAT[it.category] ? it.category : 'architectural', he: it.type_he || '', en: it.type_en || '', n, conf: it.confidence || '', zone: it.zone_he || '', lens: +it.lens_count || 0, optics: it.optics_he || '', spec: it.source_spec || '', why: it.evidence_he || '', size: it.size_estimate || '',
         market: (it.market_models || []).map(m => ((m.brand || '') + ' ' + (m.model || '')).trim()).filter(Boolean), ellipse: it.outline === 'ellipse', boxes, on: !C.off, qty: n, sku: null, auto: false };
-      /* מוצר נבחר לבד רק כשיש גם התאמה טכנית (מספר עדשות / הספק) מעבר לסוג — ציון 6 ומעלה; לא לשורה "לבדיקה" ולא למה שנמכר לפי גודל. השאר: בחירה מהרשימה */
-      const top = lbkSuggest(r, 1)[0]; if (top && top.sc >= 6 && r.conf !== 'low' && !C.bySize && !C.off) { r.sku = top.f.sku; r.auto = true; }
       return r; });
     const u = j.usage || {}, m = LBK_MODELS.find(x => x.id === W.model), tin = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0), tout = u.output_tokens || 0;
-    P.lightBreak = { at: new Date().toISOString(), src: W.src, sheet: W.src === 'bg' ? P.curSheet : undefined, bgLen: W.src === 'bg' ? String(W.img).length : undefined, name: W.name, model: W.model, stage, w: prep.w, h: prep.h, sec: (Date.now() - W.t0) / 1000, tok: { in: tin, out: tout }, cost: m ? (tin * m.in + tout * m.out) / 1e6 : 0,
+    P.lightBreak = { v: 3, at: new Date().toISOString(), src: W.src, sheet: W.src === 'bg' ? P.curSheet : undefined, bgLen: W.src === 'bg' ? String(W.img).length : undefined, name: W.name, model: W.model, stage, w: prep.w, h: prep.h, sec: (Date.now() - W.t0) / 1000, tok: { in: tin, out: tout }, cost: m ? (tin * m.in + tout * m.out) / 1e6 : 0,
       info: { render_type: d.render_type || '', scale: d.scale_assumption_he || '', summary: d.summary_he || '', notes: d.notes_he || '' }, rows };
     window.__lbkMem = { at: P.lightBreak.at, img: W.img };
-    W.view = 'res'; W.sug = {}; W.sel = null; save();
-    uiToast('🎨 ' + rows.length + ' סוגי ציוד זוהו — קבע כמויות ובחר פנסים', 6000);
+    W.view = 'res'; W.sug = {}; W.sel = null; W.aiTried = false; save();
+    uiToast('🎨 ' + rows.length + ' סוגי ציוד זוהו — ה-AI מתאים להם דגמים מהקטלוג של KO', 6000);
   } catch (e) {
     W.err = e.message === 'NOKEY' ? 'אין מפתח API — צריך ANTHROPIC_API_KEY בשרת' : (e.message || String(e)) + (Date.now() - W.t0 > 200e3 ? ' · הניתוח נמשך יותר מדי — נסה בלי "חיתוכים מוגדלים" או עם Claude Sonnet' : '');
   } finally { clearInterval(W.tick); W.busy = false; if (LBK === W) lbkRender(); }
+}
+
+/* ---------- התאמת דגמי KO ---------- */
+function lbkUseTop() {
+  const B = P.lightBreak; if (!B) return; let n = 0, none = 0;
+  for (const r of lbkNeed(B)) { if (r.sku || r.placedN > 0) continue; const s = lbkSugOf(r)[0]; if (s) { r.sku = s.f.sku; r.auto = false; n++; } else none++; }
+  lbkDirty(); lbkRender();
+  uiToast(n ? 'נבחרו ' + n + ' דגמים מההצעות המובילות' + (none ? ' · ל-' + none + ' שורות אין הצעה — חפש ב-🔍' : '') : none ? 'ל-' + none + ' שורות אין הצעה — חפש ב-🔍' : 'לכל השורות המסומנות כבר יש מק"ט', 5000);
+}
+/* i18n-ignore */
+const LBK_MATCH_SCHEMA = { type: 'object', additionalProperties: false, required: ['rows'], properties: { rows: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['row', 'picks'],
+  properties: { row: { type: 'string' }, picks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['sku', 'why_he'], properties: { sku: { type: 'string' }, why_he: { type: 'string' } } } } } } } } };
+function lbkMatchPrompt(list) {
+  return `You match stage / event lighting equipment that was identified in a design image to products from ONE supplier's catalog (KO, Israel).
+
+For every row below choose up to 3 products, best first, ONLY from that row's own "candidates" list (use the exact sku).
+
+How to judge fit:
+- Same kind of fixture first: spot / beam / wash / hybrid (beam-spot-wash) / pixel wash / strobe / bar / par / profile / strip / hazer / truss / LED screen. A hybrid may stand in for a spot or a beam; an "effect" unit, a static pinspot, a profile, an accessory, a cover, a fluid or a spare part may NOT stand in for a moving head.
+- Then light source and power class against "spec" (a range such as 450-550W is the class the designer intends), lens count, zoom / gobo / framing features, IP rating when the row needs outdoor, pixel pitch for screens, colour temperature and W/m for strips.
+- "similar_market_models" are well-known products of the intended class - use them to understand the class; never return them.
+- At equal fit prefer in_stock: true, then the lower price.
+- If nothing in the candidates reasonably fits, return an empty picks array for that row. Do not force a match.
+
+why_he: one short sentence in Hebrew (up to 12 words) - why it fits and what differs (for example lower power, hybrid instead of spot).
+
+Return one entry per row, with "row" = the row id as given.
+
+ROWS:
+${JSON.stringify(list)}`;
+}
+/* i18n-ignore-end */
+async function lbkAiMatch(silent) {
+  const B = P.lightBreak, W = LBK; if (!B || !W || W.aiBusy) return;
+  if (typeof claudeMsg !== 'function') { if (!silent) uiToast('אין חיבור ל-AI'); return; }
+  const rows = B.rows.filter(r => !(LBK_CAT[r.cat] || {}).none && !(r.placedN > 0)).map(r => ({ r, c: lbkSuggest(r, 14, 1) })).filter(x => x.c.length);
+  if (!rows.length) { if (!silent) uiToast('אין שורות עם מועמדים בקטלוג'); return; }
+  W.aiBusy = rows.length; lbkRender();
+  try {
+    const list = rows.map(({ r, c }) => ({ row: r.id, type: r.en || r.he, type_he: r.he, category: r.cat, spec: r.spec || undefined, optics: r.optics || undefined, lens_count: +r.lens > 1 ? +r.lens : undefined, size: r.size || undefined, similar_market_models: (r.market || []).length ? r.market : undefined,
+      candidates: c.map(x => ({ sku: x.f.sku, name: x.f.name, spec: fxSpecLine(x.f) || undefined, price_ils: Math.round(fxPrice(x.f)) || undefined, in_stock: fxStock(x.f) > 0 })) }));
+    const j = await claudeMsg([{ role: 'user', content: lbkMatchPrompt(list) }], 4000, 'claude-opus-5-5', { effort: 'low', format: { type: 'json_schema', schema: LBK_MATCH_SCHEMA } });
+    const d = claudeJson(j), by = {}; for (const o of (d && d.rows) || []) by[o.row] = o.picks || [];
+    let n = 0;
+    for (const { r, c } of rows) { if (!(r.id in by)) continue; const ok = new Set(c.map(x => x.f.sku));   /* רק מק"ט מרשימת המועמדים של השורה — לא ממציאים */
+      r.ai = by[r.id].filter(p => p && ok.has(p.sku)).slice(0, 3).map(p => ({ sku: p.sku, why: String(p.why_he || '').slice(0, 120) })); if (r.ai.length) n++; }
+    B.aiAt = Date.now(); W.sug = {}; lbkDirty();
+    if (!silent) uiToast('✨ ה-AI התאים דגמים ל-' + n + ' מתוך ' + rows.length + ' שורות', 5000);
+  } catch (e) { if (!silent) uiToast('התאמת ה-AI נכשלה: ' + (e.message === 'NOKEY' ? 'אין מפתח API בשרת' : e.message || e), 7000); }
+  finally { W.aiBusy = 0; if (LBK === W) lbkRender(); }
 }
 
 /* ---------- עריכת השורות ---------- */
@@ -450,6 +592,9 @@ function lbkAddRow() {
    כל שורה זוכרת מה הכניסה להצעה (r.off) — לחיצה חוזרת מעדכנת את ההפרש ולא מכפילה.
    הצבה על התכנית (רק כשהתמונה היא תכנית הרקע): מוקד לכל יחידה במרכז המסגרת שלה; fxAddNode מוסיף גם את שורת ההצעה. */
 function lbkOfferSet(r, sku, qty) {
+  /* אותו מוצר כמו בפעם הקודמת — מעדכנים רק את ההפרש בשורת ההצעה הקיימת (מחיר / הנחה שנערכו בה נשארים) */
+  if (r.off && sku && qty > 0 && r.off.sku === sku) { const it = impItems.find(x => x.key === sku && x.dest === 'point' && x.cat === 'lighting');
+    if (it) { it.qty = Math.max(it.placed || 0, (+it.qty || 0) + qty - r.off.qty); r.off.qty = qty; return; } }
   if (r.off) { const it = impItems.find(x => x.key === r.off.sku && x.dest === 'point' && x.cat === 'lighting');
     if (it) { it.qty = Math.max(it.placed || 0, (+it.qty || 0) - r.off.qty); if (!it.qty) impItems = impItems.filter(x => x !== it); }
     r.off = null; }
