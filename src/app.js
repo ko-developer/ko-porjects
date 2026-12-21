@@ -16291,9 +16291,41 @@ function itemInfoDlg(iid) {
     + (tech ? '<tr><td colspan="2" style="padding:9px 8px 3px;font-weight:800">נתונים טכניים</td></tr>' + tech : '<tr><td colspan="2" style="padding:9px 8px 3px;color:#8a8377">אין נתונים טכניים בטבלאות למוצר הזה</td></tr>')
     + '</table>' + link + '</div></div>');
   ov.firstElementChild.style.maxWidth = '720px'; ov.firstElementChild.style.width = '94%';
+  ov.firstElementChild.style.maxHeight = '92vh'; ov.firstElementChild.style.overflowY = 'auto';
   ov.querySelector('[data-x]').onclick = () => ov.remove(); ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+  if (it.key) erpVideosInto(ov.firstElementChild, it.key);
 }
 window.itemInfoDlg = itemInfoDlg;
+/* ===== סרטוני המוצר מה-ERP (באג a78aebbb ב-ERP, קינן 20.12.2026: "לבדוק את הסרטונים" של מוצר בתוכנה) =====
+   ה-ERP מפרסם לכל מק"ט שתי רשימות לדלי הציבורי של האתר (docs/item-videos.md בריפו של ה-ERP): videos/<מק"ט>_promotional.txt
+   ו-videos/<מק"ט>_instructional.txt — כתובת בכל שורה, # = הערה. 404 = אין סרטונים ברשימה (תשובה ודאית); רשת / 5xx = "לא ניתן לבדוק", לא "אין".
+   קוראים דרך ה-JSON API של Cloud Storage כי רק הוא מחזיר CORS לדפדפן (הכתובת הרגילה storage.googleapis.com/<דלי>/… לא) — בלי מפתח ובלי שינוי ב-ERP.
+   יוטיוב: תמונה ממוזערת בלבד עד הלחיצה (כמו ב-ERP — לא נטען כלום מיוטיוב בלי צפייה), ואז נגן nocookie. קובץ שהועלה: <video>. */
+const ERP_VIDEO_KINDS = [['promotional', 'סרטוני קידום'], ['instructional', 'סרטוני הדרכה']];
+function erpVideos(key) {
+  const one = kind => fetch('https://storage.googleapis.com/storage/v1/b/ko-wp-images/o/' + encodeURIComponent('videos/' + key + '_' + kind + '.txt') + '?alt=media')
+    .then(r => r.status === 404 ? '' : r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))
+    .then(t => t.split('\n').map(s => s.trim()).filter(s => /^https?:\/\//.test(s)));
+  return Promise.all(ERP_VIDEO_KINDS.map(([k]) => one(k))).then(ls => Object.fromEntries(ERP_VIDEO_KINDS.map(([k], i) => [k, ls[i]])));
+}
+function erpVideoHTML(url) {
+  const y = /(?:[?&]v=|youtu\.be\/|\/embed\/|\/shorts\/)([\w-]{11})/.exec(url);
+  if (y) return '<button type="button" data-yt="' + y[1] + '" title="נגן כאן" style="position:relative;padding:0;width:200px;height:113px;border:1px solid #e3ded3;border-radius:8px;overflow:hidden;cursor:pointer;background:#000 url(https://i.ytimg.com/vi/' + y[1] + '/hqdefault.jpg) center/cover"><span style="position:absolute;inset:0;display:grid;place-items:center;font-size:30px;color:#fff;text-shadow:0 1px 4px #000">▶</span></button>';
+  if (/\.(mp4|m4v|mov|webm)(\?|$)/i.test(url)) return '<video src="' + esc(url) + '" controls preload="metadata" style="width:200px;height:113px;border-radius:8px;background:#000"></video>';
+  return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a>';
+}
+function erpVideosInto(dlg, key) {
+  const box = document.createElement('div'), head = '<b>🎬 סרטונים מה-ERP</b>';
+  box.style.cssText = 'margin-top:12px;padding-top:8px;border-top:1px solid #e3ded3;font-size:12.5px';
+  box.innerHTML = head;
+  dlg.appendChild(box);
+  erpVideos(key).then(v => {
+    const lists = ERP_VIDEO_KINDS.filter(([k]) => v[k].length);
+    box.innerHTML = head + (lists.length ? lists.map(([k, lbl]) => '<div style="margin-top:6px;color:#666">' + lbl + ' (' + v[k].length + ')</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">' + v[k].map(erpVideoHTML).join('') + '</div>').join('')
+      : ' <span class="muted">— אין סרטונים למוצר הזה ב-ERP</span>');
+    box.querySelectorAll('[data-yt]').forEach(b => { b.onclick = () => { b.outerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + b.dataset.yt + '?rel=0&autoplay=1" style="width:320px;height:180px;border:0;border-radius:8px" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>'; }; });
+  }, () => { box.innerHTML = head + ' <span class="muted">— לא ניתן לבדוק את הסרטונים כרגע</span>'; });
+}
 function imgCell(key, size, name) {
   const u = erpImg(key) || modelImg(name);
   return u ? `<img src="${esc(u)}" loading="lazy" style="width:${size}px;height:${size}px;object-fit:contain;border-radius:5px;background:#fff;flex:none" onerror="this.remove()">`
