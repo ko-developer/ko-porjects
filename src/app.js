@@ -17223,6 +17223,7 @@ function renderImp() {
       ${connPin ? '<span style="background:#ff8a50;color:#1a1e28;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px">📌 לחץ ליד קצה כבל (Esc לסיום)</span>' : ''}
       ${replFor ? '<span style="background:#7aa2ff;color:#1a1e28;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px">🔄 חפש ובחר מוצר להחלפה (Esc לביטול)</span>' : ''}
       <button onclick="genItemDialog()" title="פריט שאינו בקטלוג: רמקול / סאב / מגבר / פרוססור / אחר — עם הנתונים הטכניים שלו (זווית פיזור, הספק, ערוצים, כניסות ויציאות)" style="white-space:nowrap;background:#eef7f1;border:1px solid #bfe0cd;color:#0f6e56;font-weight:700">➕ פריט כללי</button>
+      ${(P.layer || 'audio') === 'light' || P.layer === 'video' ? '' : '<button onclick="oaOpen()" title="מההצעה הזו — שתי הצעות נוספות עם אותן כמויות של רמקולים, סאבים ומגברים: אחת ממותג זול יותר ואחת ממותג יקר יותר. כל חלופה נשמרת כפרויקט נפרד" style="white-space:nowrap;background:#f3effd;border:1px solid #cfc4f2;color:#4b3fb8;font-weight:700">🔀 חלופות</button>'}
       <button onclick="showKits()" title="קיטים מוכנים (ERP)" style="white-space:nowrap">🧰 קיטים</button>
       <button onclick="showErp()" title="משיכה מפרויקטים מאושרים והצעות קיימות (ERP)" style="white-space:nowrap">🗂 פרויקטים</button>
       ${legendBtnHTML()}

@@ -30,6 +30,7 @@ export function assembleAppJs() {
   try { app += '\n' + readFileSync('src/zonetrain.js', 'utf8'); } catch (e) { /* אימון אזורים אופציונלי */ }
   try { app += '\n' + readFileSync('src/lighting.js', 'utf8'); } catch (e) { /* תאורה מקצועית אופציונלי */ }
   try { app += '\n' + readFileSync('src/lightbreak.js', 'utf8'); } catch (e) { /* 🎨 פירוק תמונה לרשימת פנסים — אופציונלי */ }
+  try { app += '\n' + readFileSync('src/offeralt.js', 'utf8'); } catch (e) { /* 🔀 חלופות להצעה (מותג זול / יקר) — אופציונלי */ }
   try { app += '\n' + readFileSync('src/disc.js', 'utf8'); } catch (e) { /* תחומים: תפריטים ואשף לתאורה ולווידאו — אופציונלי */ }
   try { app += '\n' + readFileSync('src/dsppreset.js', 'utf8'); } catch (e) { /* 🎛 פריסטים ל-DSP אופציונלי */ }
   try { app += '\n' + readFileSync('src/help.js', 'utf8'); } catch (e) { /* ❓ חלונית העזרה אופציונלי */ }
